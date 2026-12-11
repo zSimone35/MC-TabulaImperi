@@ -73,7 +73,6 @@ nav {
   font-size: .9rem;
 }
 nav a { padding-block: .4rem; }
-nav a[hreflang] { color: var(--accent); }
 
 .hero {
   border-bottom: 1px solid var(--line);
