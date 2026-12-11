@@ -16,7 +16,7 @@
   <meta property="og:description" content="Set up Vanilla, Fabric and Paper servers, import ZIP archives and manage mods and the server console from Windows.">
   <meta property="og:url" content="https://zsimone35.github.io/MC-TabulaImperi/">
   <meta property="og:image" content="https://zsimone35.github.io/MC-TabulaImperi/assets/overview.jpg">
-  <meta property="og:image:alt" content="Fabric server overview in Tabula Imperi 2">
+  <meta property="og:image:alt" content="A running Minecraft Java server in the Tabula Imperi 2 client">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">
   {
@@ -43,8 +43,8 @@
         Tabula Imperi 2
       </a>
       <nav aria-label="Main navigation">
-        <a href="#features">Features</a>
-        <a href="#installation">Installation</a>
+        <a href="#features">Client</a>
+        <a href="#installation">Download</a>
       </nav>
     </div>
   </header>
@@ -53,49 +53,77 @@
       <div class="container hero-inner">
         <div class="hero-copy">
           <h1>Minecraft Java <em>server manager</em></h1>
-          <p>Create servers, run console commands and install mods and plugins from Modrinth with a desktop panel for Windows.</p>
+          <p>Run local Minecraft servers, manage the live console and configure worlds from one Windows desktop client.</p>
           <div class="actions">
-            <a class="button primary" href="https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.1.0/MC-TabulaImperi-2.1.0-Setup-win-x64.exe">Download for Windows</a>
+            <a class="button primary" href="#features">Explore the client</a>
             <a class="button secondary" href="https://github.com/zSimone35/MC-TabulaImperi">View on GitHub <span aria-hidden="true">↗</span></a>
           </div>
         </div>
         <figure class="app-preview">
-          <img src="assets/overview.webp" width="1400" height="870" alt="Tabula Imperi dashboard showing Fabric server controls, the local address, and CPU and memory charts" fetchpriority="high">
-          <figcaption>Fabric server overview</figcaption>
+          <img src="assets/overview.webp" width="1400" height="870" alt="Aster demo server online in Tabula Imperi, with the Stop server control, player count, Java CPU and memory" fetchpriority="high">
+          <figcaption>Aster demo server online</figcaption>
         </figure>
       </div>
     </section>
 
     <section id="features" class="container section">
-      <h2>What you can manage</h2>
-      <div class="features">
-        <article>
-          <h3>Create or import a server</h3>
-          <p>Download Vanilla, Fabric or Paper server JARs from the app. You can also use a custom JAR or import an existing server from a ZIP archive.</p>
-        </article>
-        <article>
-          <h3>Use the console and track players</h3>
-          <p>Start and stop the server, send console commands, monitor logs, memory and CPU, and see who is online.</p>
-        </article>
-        <article>
-          <h3>Manage mods, plugins and files</h3>
-          <p>Find compatible mods and plugins on Modrinth. Edit <code>server.properties</code>, set the Java memory limit and manage the whitelist from the panel.</p>
-        </article>
+      <h2>Inside the desktop client</h2>
+      <p class="section-intro">Create a Vanilla, Fabric or Paper server, import an existing server from ZIP or use a custom JAR.</p>
+      <div class="feature-gallery">
+        <figure>
+          <a href="assets/mods.webp" aria-label="View the Modrinth catalog screenshot at full size">
+            <img src="assets/mods.webp" width="1400" height="870" alt="Modrinth catalog with compatible Fabric mods and Install buttons" loading="lazy">
+          </a>
+          <figcaption>
+            <h3>Modrinth catalog</h3>
+            <p>Install compatible mods and plugins, resolve dependencies and manage updates.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="assets/files.webp" aria-label="View the file manager screenshot at full size">
+            <img src="assets/files.webp" width="1400" height="870" alt="Built-in file manager with Import files, folder shortcuts and actions for server.properties" loading="lazy">
+          </a>
+          <figcaption>
+            <h3>Built-in file manager</h3>
+            <p>Import files, organize the server folder and edit configuration files with backups.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="assets/configuration.webp" aria-label="View the Minecraft settings screenshot at full size">
+            <img src="assets/configuration.webp" width="1400" height="870" alt="Minecraft properties editor with game mode, difficulty, local port, maximum players and whitelist controls" loading="lazy">
+          </a>
+          <figcaption>
+            <h3>Minecraft server settings</h3>
+            <p>Set the game mode, difficulty, MOTD, port and player limits from a graphical editor.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="assets/players.webp" aria-label="View the player access screenshot at full size">
+            <img src="assets/players.webp" width="1400" height="870" alt="Live players list showing OP and whitelist badges, player actions and an Add to whitelist button" loading="lazy">
+          </a>
+          <figcaption>
+            <h3>Player access</h3>
+            <p>See who is online, grant or revoke OP, and manage the whitelist while the server is running.</p>
+          </figcaption>
+        </figure>
       </div>
     </section>
 
     <section id="installation" class="setup">
       <div class="container section setup-inner">
         <div>
-          <h2>Install Tabula Imperi 2</h2>
-          <p>Use 64-bit Windows 10 or 11 and a Java version compatible with your Minecraft server. The installer includes the .NET 10 runtime. The app is available in English and Italian.</p>
-          <a class="text-link" href="https://github.com/zSimone35/MC-TabulaImperi/releases">Versions and release notes <span aria-hidden="true">↗</span></a>
+          <h2>Download Tabula Imperi 2</h2>
+          <p>Version 2.1.0 for Windows 10 and 11 (x64).</p>
+          <a class="button primary" href="https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.1.0/MC-TabulaImperi-2.1.0-Setup-win-x64.exe">Download for Windows</a>
         </div>
-        <ol>
-          <li>Run the Windows installer for version 2.1.0.</li>
-          <li>Open <strong>Tabula Imperi</strong> from the Start menu.</li>
-          <li>Choose <strong>New server</strong> or <strong>Import ZIP</strong>.</li>
-        </ol>
+        <div>
+          <h3>Requirements</h3>
+          <p>Use a Java version compatible with your Minecraft server. The installer includes the .NET 10 runtime. The client supports English and Italian.</p>
+          <div class="setup-links">
+            <a class="text-link" href="https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.1.0">Release notes <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="https://github.com/zSimone35/MC-TabulaImperi#build-from-source">Build from source <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
       </div>
     </section>
   </main>

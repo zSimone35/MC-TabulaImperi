@@ -136,18 +136,23 @@ h2 {
   letter-spacing: -.035em;
   text-wrap: balance;
 }
-.features {
+.section-intro { margin-top: .9rem; }
+.feature-gallery {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(1.35rem, 3vw, 2.5rem);
-  margin-top: 2.2rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+  margin-top: 1.8rem;
 }
-.features article {
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
+.feature-gallery a {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
-.features h3 { font-size: 1.22rem; margin-bottom: .65rem; }
-code { color: var(--accent); }
+.feature-gallery a:hover { border-color: var(--accent); }
+.feature-gallery img { width: 100%; height: auto; }
+.feature-gallery figcaption { margin-top: .8rem; }
+.feature-gallery h3 { font-size: 1.18rem; margin-bottom: .35rem; }
 
 .setup {
   background: var(--surface);
@@ -161,12 +166,11 @@ code { color: var(--accent); }
 }
 .setup p { max-width: 52ch; margin-block: .9rem 1rem; }
 .text-link { color: var(--accent); text-underline-offset: .22em; }
-.setup ol {
-  margin: 0;
-  padding-left: 1.5rem;
+.setup-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem 1.15rem;
 }
-.setup li + li { margin-top: .55rem; }
-.setup li::marker { color: var(--accent); font-weight: 700; }
 
 .site-footer {
   justify-content: space-between;
@@ -178,7 +182,10 @@ code { color: var(--accent); }
 @media (max-width: 52rem) {
   .hero { background: linear-gradient(#141311f7, #1413118c), url("assets/valle.webp") center / cover; }
   .hero-inner, .setup-inner { grid-template-columns: minmax(0, 1fr); }
-  .features { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 44rem) {
+  .feature-gallery { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 36rem) {
