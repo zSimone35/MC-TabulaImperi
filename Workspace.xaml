@@ -1,0 +1,75 @@
+<Window x:Class="TabulaImperi.Workspace"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Tabula Imperi" Icon="Art/tabula.ico" Width="1400" Height="870" MinWidth="1030" MinHeight="660"
+        WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="#0C131F"
+        Foreground="{StaticResource Ink}" UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="49" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" />
+  </shell:WindowChrome.WindowChrome>
+  <Grid x:Name="Canvas">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="50"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="32"/>
+    </Grid.RowDefinitions>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="221"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+    <Grid x:Name="Backdrop" Grid.RowSpan="3" Grid.ColumnSpan="2" IsHitTestVisible="False">
+      <Rectangle>
+        <Rectangle.Fill>
+          <RadialGradientBrush GradientOrigin=".80,.08" Center=".80,.08" RadiusX=".88" RadiusY=".98">
+            <GradientStop Color="#1C3050" Offset="0"/>
+            <GradientStop Color="#0C131F" Offset="1"/>
+          </RadialGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <Border x:Name="WallpaperLayer"/>
+      <Rectangle>
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#B009121D" Offset="0"/>
+            <GradientStop Color="#300A131D" Offset=".64"/>
+            <GradientStop Color="#4809101C" Offset="1"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+    </Grid>
+    <Border Grid.ColumnSpan="2" Background="#B50D1522" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+      <DockPanel LastChildFill="False">
+        <Button x:Name="Wordmark" Style="{StaticResource Quiet}" DockPanel.Dock="Left" Margin="9,4"
+                shell:WindowChrome.IsHitTestVisibleInChrome="True">
+          <StackPanel Orientation="Horizontal">
+            <Image Width="35" Height="35" Source="Art/logo.png" Margin="0,0,8,0"/>
+            <TextBlock Text="Tabula Imperi" Foreground="{StaticResource Ink}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <StackPanel x:Name="WindowButtons" Orientation="Horizontal" DockPanel.Dock="Right" Margin="0,4,8,4"
+                    shell:WindowChrome.IsHitTestVisibleInChrome="True" />
+      </DockPanel>
+    </Border>
+    <Border x:Name="Sidebar" Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="13,15,13,12">
+      <DockPanel>
+        <StackPanel x:Name="NavBottom" DockPanel.Dock="Bottom"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="Navigation"/>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <Grid x:Name="PageHost" Grid.Row="1" Grid.Column="1" Margin="25,19,25,17"/>
+    <Border Background="#C50D1522" Grid.Row="2" Grid.ColumnSpan="2" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="18,0">
+      <DockPanel>
+        <TextBlock x:Name="StatusBadge" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+        <TextBlock x:Name="StatusMessage" VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
+                   AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+    </Border>
+    <Grid x:Name="ModalOverlay" Grid.Row="1" Grid.ColumnSpan="2" Panel.ZIndex="5" Background="#AC060B13" Visibility="Collapsed"/>
+    <ContentControl x:Name="NoticeHost" Grid.Row="1" Grid.ColumnSpan="2" Panel.ZIndex="6"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="18,12,18,0" Visibility="Collapsed"/>
+  </Grid>
+</Window>
