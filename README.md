@@ -20,13 +20,19 @@ Tabula Imperi 2 is a Windows desktop client for running Minecraft Java Edition s
 
 ## Download and requirements
 
-**[Download the Windows x64 installer](https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.1.0/MC-TabulaImperi-2.1.0-Setup-win-x64.exe)** · [Release notes and checksum](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.1.0)
+**[Download the Windows x64 installer](https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.1.1/MC-TabulaImperi-2.1.1-Setup-win-x64.exe)** · [Release notes and checksum](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.1.1)
 
-Tabula Imperi 2.1.0 runs on 64-bit Windows 10 and 11. The installer includes the .NET 10 runtime. Use a Java version compatible with your Minecraft server. The client supports English and Italian.
+Tabula Imperi 2.1.1 runs on 64-bit Windows 10 and 11. The installer includes the .NET 10 runtime. Use a Java version compatible with your Minecraft server. The client supports English and Italian.
+
+## Security
+
+Use **2.1.1** for the updated .NET runtime. The installer is unsigned. Compare its SHA-256 with the [release notes](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.1.1) before running it.
+
+Only run servers, mods and plugins you trust. [Security and privacy](SECURITY.md) · [Report a vulnerability privately](https://github.com/zSimone35/MC-TabulaImperi/security/advisories/new)
 
 ## Build from source
 
-The client uses C#, WPF and the .NET 10 SDK. Run `dotnet build -c Release` or `dotnet run -c Release` from the repository root.
+The client uses C#, WPF and the .NET 10 SDK (10.0.405 or later for packaging). Run `dotnet build -c Release` or `dotnet run -c Release` from the repository root.
 
 To package the Windows x64 installer, publish a self-contained build and compile `Installer.iss` with Inno Setup 6.3 or later. [Download Inno Setup](https://jrsoftware.org/isdl.php)
 

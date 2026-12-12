@@ -8,7 +8,7 @@
     <AssemblyName>MC-TabulaImperi</AssemblyName>
     <AssemblyTitle>MC-TabulaImperi</AssemblyTitle>
     <Product>MC-TabulaImperi</Product>
-    <Version>2.1.0</Version>
+    <Version>2.1.1</Version>
     <ApplicationIcon>Art/tabula.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
@@ -21,6 +21,8 @@
     <Using Include="System.Threading.Tasks" />
   </ItemGroup>
   <Target Name="IncludeRuntimeNotices" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(SelfContained)' == 'true'">
+    <Error Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App' And $([MSBuild]::VersionLessThan('%(ResolvedRuntimePack.NuGetPackageVersion)', '10.0.16'))"
+           Text="Publish with .NET 10.0.16 or later. Update the .NET SDK before packaging." />
     <ItemGroup>
       <_PublishedRuntimePack Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App' Or '%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.WindowsDesktop.App'" />
       <_RuntimeNotice Include="@(_PublishedRuntimePack->'%(PackageDirectory)\LICENSE');@(_PublishedRuntimePack->'%(PackageDirectory)\LICENSE.TXT');@(_PublishedRuntimePack->'%(PackageDirectory)\THIRD-PARTY-NOTICES.TXT')" />
