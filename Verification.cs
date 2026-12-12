@@ -23,6 +23,8 @@ public partial class Workspace
         try
         {
             VerifyLanguage(output);
+            await VerifySecurity(root, output);
+            results.Add("OK · Consenso per contenuto, privacy indipendente, verifica download e protezione della configurazione.");
             results.Add("OK · Lingua predefinita, scelta iniziale e cambio dalle impostazioni.");
             var idleJournalPath = Path.Combine(root, "ui-chiusura");
             var idle = new Workspace(new Settings { Language = Italian })
@@ -95,7 +97,7 @@ public partial class Workspace
             Require(ServerProcess.RamRange(2) == (2, 2, 3) && ServerProcess.RamRange(4) == (2, 2, 3)
                 && ServerProcess.RamRange(8) == (2, 2, 6) && ServerProcess.RamRange(16) == (2, 4, 14)
                 && ServerProcess.RamRange(32) == (2, 4, 30) && ServerProcess.RamLimit(server) == 2048, "fasce automatiche della RAM");
-            live = await ServerProcess.Start(server);
+            live = await ServerProcess.Start(server, LaunchReview.Inspect(server));
             await WaitFor(() => live.State == Phase.Online && live.Players().Contains("Stella"), "avvio Java e roster");
             await live.Send("list");
             await live.Send("say verifica");
@@ -109,7 +111,7 @@ public partial class Workspace
             await live.Stop();
             await WaitFor(() => live.State == Phase.Stopped && live.Players().Length == 0, "arresto ordinato");
             live.Dispose();
-            live = await ServerProcess.Start(server);
+            live = await ServerProcess.Start(server, LaunchReview.Inspect(server));
             await WaitFor(() => live.State == Phase.Online, "secondo avvio");
             live.Kill();
             await WaitFor(() => !live.Active, "arresto forzato");
@@ -343,6 +345,12 @@ public partial class Workspace
             window.Height = 870;
             window.Navigate(Page.Console);
             await window.StartServer(server);
+            Require(window.closeModal != null && window.runtime?.Active != true, "conferma prima di Java");
+            Capture(window.Canvas, Path.Combine(output, "security-launch.png"));
+            Click(window.ModalOverlay, "Annulla");
+            Require(server.ApprovedLaunchSha256 == null && window.runtime?.Active != true, "annullamento senza autorizzazione");
+            await window.StartServer(server);
+            Click(window.ModalOverlay, "Autorizza e avvia");
             await WaitFor(() => window.runtime is { Active: false, NeedsEula: true }, "primo avvio in attesa EULA");
             window.Tick();
             Require(window.closeModal != null && File.ReadAllText(eula).Contains("eula=false"), "consenso richiesto prima di scrivere");
@@ -455,6 +463,10 @@ public partial class Workspace
                 await window.runtime!.Stop();
                 await WaitFor(() => window.runtime is { Active: false }, "arresto prima di applicare le mod");
                 await window.StartServer(server);
+                Click(window.ModalOverlay, "Annulla");
+                Require(server.PendingAddons.Count == 1 && !File.Exists(Path.Combine(folder, "mods", releases[0].File)), "annullamento conserva la coda");
+                await window.StartServer(server);
+                Click(window.ModalOverlay, "Autorizza e avvia");
                 await WaitFor(() => window.runtime is { State: Phase.Online }, "riavvio del server con il JAR applicato");
                 Require(server.PendingAddons.Count == 0 && File.Exists(Path.Combine(folder, "mods", releases[0].File)),
                     "JAR applicato al successivo avvio");
@@ -488,7 +500,7 @@ public partial class Workspace
                 Capture(window.Canvas, Path.Combine(output, "15-installata.png"));
                 results.Add("OK · Catalogo automatico, ricerca conservata, coda e riavvio, backup, badge Installata e aggiornamento di gruppo da Installati.");
             }
-            catch (Exception error) { results.Add("Modrinth · verifica online incompleta: " + error.Message); }
+            catch (Exception error) { throw new InvalidOperationException("Verifica Modrinth incompleta.", error); }
 
             var puzzlesFolder = Path.Combine(root, "Puzzle");
             Directory.CreateDirectory(puzzlesFolder);
@@ -497,6 +509,7 @@ public partial class Workspace
             using (var meta = new StreamWriter(zip.CreateEntry("install.properties").Open()))
                 meta.Write("game-version=26.3\n");
             var puzzlesServer = new Server { Name = "Puzzle", Folder = puzzlesFolder, Jar = puzzlesJar, Software = "Fabric" };
+            window.settings.MatchAddons = false;
             window.Select(puzzlesServer, Page.Addons);
             Click(window.PageHost, "Catalogo");
             await WaitFor(() => Descendants<Button>(window.PageHost).Any(button => AutomationProperties.GetName(button) == "Cerca" && button.IsEnabled), "catalogo Fabric 26.3");
@@ -532,6 +545,7 @@ public partial class Workspace
             await WaitFor(() => !window.catalogMutation && !File.Exists(installedPuzzle.Path), "eliminazione definitiva del JAR");
             results.Add("OK · Rimozione del JAR da Installati dopo conferma.");
 
+            window.settings.MatchAddons = true;
             await VerifyServerFlows(window, root, output);
             results.Add("OK · Creazione guidata, download reali Vanilla, Fabric e Paper, recupero Fabric con la stessa build e conferme di eliminazione.");
 
@@ -546,6 +560,7 @@ public partial class Workspace
             window.Select(server);
             window.Navigate(Page.Console);
             await window.StartServer(server);
+            if (window.closeModal != null) Click(window.ModalOverlay, "Autorizza e avvia");
             await WaitFor(() => window.runtime is { State: Phase.Online }, "server di verifica in esecuzione per il tray");
             Require(Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "MC-TabulaImperi", "nome del processo Windows");
             var console = Descendants<RichTextBox>(window.PageHost).Single();

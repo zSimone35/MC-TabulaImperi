@@ -79,9 +79,9 @@ public partial class Workspace
                     customInput.Visibility = software.SelectedValue as string == customSoftware ? Visibility.Visible : Visibility.Collapsed;
                     guide.Text = (string)software.SelectedValue switch
                     {
-                        "Fabric" => T("Supports Fabric mods. The launcher is downloaded from Fabric.", "Server con supporto alle mod Fabric. Il launcher viene scaricato dai servizi Fabric."),
-                        "Paper" => T("Supports plugins. The latest stable Paper build for the selected version will be downloaded.", "Server con supporto ai plugin. Verrà scaricata la build stabile di Paper per la versione scelta."),
-                        "Vanilla" => T("Official Java server downloaded from Minecraft.", "Server ufficiale Java scaricato dai servizi Minecraft."),
+                        "Fabric" => T("Fabric mods · Official launcher over HTTPS. No provider checksum is available.", "Mod Fabric · Launcher ufficiale via HTTPS, senza checksum del fornitore."),
+                        "Paper" => T("Plugins · Latest stable Paper build over HTTPS, checked against Paper’s SHA-256.", "Plugin · Ultima build stabile via HTTPS, verificata con lo SHA-256 di Paper."),
+                        "Vanilla" => T("Official server over HTTPS, checked against Mojang’s SHA-1.", "Server ufficiale via HTTPS, verificato con lo SHA-1 di Mojang."),
                         _ => T("Choose an executable server JAR prepared for direct startup.", "Seleziona un JAR server eseguibile già preparato per l’avvio diretto.")
                     };
                 }
@@ -207,13 +207,14 @@ public partial class Workspace
                     download = await ServerDownloads.Resolve(new(draft.Software, draft.Version), cancel.Token);
                 var file = download?.File ?? Storage.FileName(Path.GetFileName(draft.CustomJar));
                 var copiedJar = Path.Combine(temp, file);
-                if (download != null) await ServerDownloads.Fetch(download, copiedJar, progress, cancel.Token);
+                string? fingerprint = null;
+                if (download != null) fingerprint = await ServerDownloads.Fetch(download, copiedJar, progress, cancel.Token);
                 else await Task.Run(() => File.Copy(draft.CustomJar, copiedJar), cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 var softwareName = download?.Recipe.Software ?? DetectSoftware(copiedJar);
                 var server = new Server { Name = draft.Name, Folder = target, Jar = Path.Combine(target, file),
                     Software = softwareName, Installation = download?.Recipe,
-                    CustomInstallation = download == null,
+                    CustomInstallation = download == null, DownloadedLauncherSha256 = fingerprint,
                     GameVersion = download?.Recipe.Version ?? draft.Version, RamMb = ServerProcess.RamRange().Default * 1024 };
                 if (server.AddonFolder is { } addon) Directory.CreateDirectory(Path.Combine(temp, addon));
                 Directory.Move(temp, target);

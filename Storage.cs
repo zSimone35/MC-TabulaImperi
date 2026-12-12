@@ -18,6 +18,10 @@ internal sealed class Settings
     public int ConsoleFont { get; set; } = 13;
     public bool FollowConsole { get; set; } = true;
     public int RefreshSeconds { get; set; } = 1;
+    public bool OnlineSkins { get; set; } = true;
+    public bool MatchAddons { get; set; } = true;
+    public bool SkinNoticeDismissed { get; set; }
+    public bool AddonNoticeDismissed { get; set; }
     public bool DiagnosticsEnabled { get; set; } = true;
     public string? Language { get; set; }
 }
@@ -36,6 +40,8 @@ internal sealed class Server
     public string GameVersion { get; set; } = "";
     public string DetectedVersionJar { get; set; } = "";
     public ServerRecipe? Installation { get; set; }
+    public string? DownloadedLauncherSha256 { get; set; }
+    public string? ApprovedLaunchSha256 { get; set; }
     public bool CustomInstallation { get; set; }
     public List<AddonLink> AddonLinks { get; set; } = [];
     public List<PendingAddon> PendingAddons { get; set; } = [];
@@ -98,7 +104,7 @@ internal sealed class Server
 }
 
 internal sealed record AddonProject(string Provider, string Id, string Name, string Description, string Icon, string Latest = "");
-internal sealed record AddonLink(string File, string Sha1, AddonProject Project, string Version, string ReleaseId = "");
+internal sealed record AddonLink(string File, string Sha1, AddonProject Project, string Version, string ReleaseId = "", string? Sha512 = null);
 internal sealed record PendingAddon(AddonLink Link, string Stage, string? OldFile, string? OldSha1, bool Enabled,
     string? Batch = null, string[]? RequiredProjects = null);
 internal sealed record ZipItem(string Path, bool Directory, long Bytes)
@@ -435,6 +441,7 @@ internal static class Storage
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         catch (DecoderFallbackException) { }
+        catch (InvalidDataException) { }
         return null;
     }
 

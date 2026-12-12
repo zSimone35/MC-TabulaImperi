@@ -24,7 +24,7 @@ public partial class Workspace
         var path = Storage.Within(server.Folder, Path.Combine(server.Folder, "server.properties"));
         string original;
         try { original = File.Exists(path) ? Storage.ReadText(path) : ""; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.DecoderFallbackException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.DecoderFallbackException)
         {
             var label = Wrap(T("Could not read server.properties. {0}", "Impossibile leggere server.properties. {0}", error.Message), 14, "DangerInk");
             body.Children.Add(Panel(Stack(Heading(T("Minecraft properties", "Proprietà Minecraft")), label)));
@@ -114,6 +114,8 @@ public partial class Workspace
             return value;
         };
 
+        string AccessText() => T("On disk · {0}", "Su disco · {0}", ServerAccess.From(values).Summary);
+        var accessText = Wrap(AccessText(), 12, "Accent");
         var worlds = Stack(Heading(T("World", "Mondo")),
             Choice(T("Game mode", "Modalità di gioco"), "gamemode", "survival", "creative", "adventure", "spectator"),
             Choice(T("Difficulty", "Difficoltà"), "difficulty", "easy", "peaceful", "normal", "hard"),
@@ -125,7 +127,13 @@ public partial class Workspace
             Number(T("View distance", "Distanza visiva"), "view-distance", 10, 3, 32),
             Number(T("Simulation distance", "Distanza di simulazione"), "simulation-distance", 10, 3, 32),
             Check("Whitelist", "white-list", false), Check(T("Enforce whitelist", "Applica whitelist"), "enforce-whitelist", false),
-            Check(T("Verify Minecraft accounts", "Verifica account Minecraft"), "online-mode", true));
+            Check(T("Verify Minecraft accounts", "Verifica account Minecraft"), "online-mode", true),
+            Wrap(T("Account verification prevents impersonation on direct connections. A whitelist limits who can join a private server.",
+                "La verifica account protegge dagli scambi di identità nelle connessioni dirette. La whitelist limita l’ingresso ai giocatori autorizzati."), 12),
+            new Border { Height = 10 },
+            accessText,
+            Wrap(T("RCON allows remote console commands. Keep enable-rcon=false in server.properties unless needed. Restrict access and keep the password private.",
+                "RCON permette di inviare comandi a distanza. Lascia enable-rcon=false in server.properties se non serve. Limita l’accesso e mantieni segreta la password."), 12));
         var form = GridOf([-1, -1]);
         worlds.Margin = new Thickness(0, 0, 18, 0);
         Put(form, worlds);
@@ -158,6 +166,7 @@ public partial class Workspace
             Storage.Write(Storage.Within(server.Folder, path), Storage.Utf8.GetBytes(updated));
             original = updated;
             values = ServerProperties.Read(updated);
+            accessText.Text = AccessText();
             motdEdited = false;
             Notify(Locked(server) ? T("Properties saved. Minecraft will read the changes on the next start.", "Proprietà salvate. Minecraft leggerà le modifiche al prossimo avvio.") : T("Properties saved.", "Proprietà salvate."));
             ShowSaved(save);

@@ -45,8 +45,9 @@ public partial class Workspace : Window
 
     public Workspace() : this(null) { }
 
-    internal Workspace(Settings? testSettings)
+    internal Workspace(Settings? testSettings, System.Net.Http.HttpClient? lookupClient = null)
     {
+        this.lookupClient = lookupClient;
         InitializeComponent();
         testMode = testSettings is not null;
         if (!testMode) journal = new UiJournal(UiJournal.DirectoryPath);
@@ -117,6 +118,8 @@ public partial class Workspace : Window
         {
             Trace("Chiusura", "Applicazione");
             timer.Stop();
+            skinRequests.Cancel();
+            skinRequests.Dispose();
             noticeTimer?.Stop();
             tray?.ContextMenuStrip?.Dispose();
             tray?.Dispose();
@@ -537,13 +540,36 @@ public partial class Workspace : Window
         await StartServer(server);
     }
 
-    private async Task StartServer(Server server)
+    private void ConfirmLaunch(Server server, LaunchReview review)
+    {
+        var title = server.ApprovedLaunchSha256 == null
+            ? T("Trust these launch files?", "Autorizzare questi file di avvio?")
+            : T("Launch files changed", "I file di avvio sono cambiati");
+        var details = Stack(
+            Wrap(T("Only start {0} if you trust its source. Java, mods and plugins run with your Windows account’s permissions and can access your files.",
+                "Avvia {0} solo se conosci la provenienza dei file. Java, mod e plugin hanno i permessi del tuo account Windows e possono accedere ai tuoi file.", server.Name), 14, "Ink"),
+            Labeled(T("Launcher", "Launcher"), Wrap(server.Jar)));
+        details.Children[0].SetValue(MarginProperty, new Thickness(0, 0, 0, 12));
+        if (server.Java is { Length: > 0 } java) details.Children.Add(Labeled("Java", Wrap(java)));
+        if (review.Addons.Length > 0)
+            details.Children.Add(Labeled(T("Active JARs after startup ({0})", "JAR attivi all’avvio ({0})", review.Addons.Length),
+                Wrap(string.Join("\n", review.Addons))));
+        details.Children.Add(Wrap(T("We’ll ask again if these files change. Cancel to leave the queue untouched.",
+            "La conferma verrà richiesta di nuovo se i file cambiano. Annulla per conservare la coda senza applicarla.")));
+        Modal(title, Scroll(details), T("Trust and start", "Autorizza e avvia"), () =>
+        {
+            Dispatcher.InvokeAsync(() => GuardAsync(() => StartServer(server, review.Fingerprint)));
+            return true;
+        }, width: 620);
+    }
+
+    private async Task StartServer(Server server, string? consent = null)
     {
         if (starting || runtime?.Active == true || catalogMutation || fileMutation || importing) return;
         if (!ServerFolderAvailable(server)) { RecoverServer(server); return; }
         starting = true;
         UpdatePower();
-        var applying = server.PendingAddons.Count > 0;
+        var applying = false;
         var firstStart = !string.Equals(Storage.Property(server, "eula.txt", "eula"), "true", StringComparison.OrdinalIgnoreCase);
         try
         {
@@ -551,10 +577,25 @@ public partial class Workspace : Window
             ServerProcess next;
             try
             {
+                var review = await Task.Run(() => LaunchReview.Inspect(server));
+                if (review.NeedsApproval && consent != review.Fingerprint)
+                {
+                    if (closeModal == null && IsVisible && selected == server) ConfirmLaunch(server, review);
+                    lease?.Dispose();
+                    return;
+                }
+                if (server.ApprovedLaunchSha256 != review.Fingerprint)
+                {
+                    var previous = server.ApprovedLaunchSha256;
+                    server.ApprovedLaunchSha256 = review.Fingerprint;
+                    try { Save(); }
+                    catch { server.ApprovedLaunchSha256 = previous; throw; }
+                }
                 var jar = new FileInfo(server.Jar);
                 if (jar.Exists && server.DetectedVersionJar != Server.JarStamp(jar)) server.LiveVersion = "";
+                applying = server.PendingAddons.Count > 0;
                 ApplyQueuedAddons(server);
-                next = await ServerProcess.Start(server);
+                next = await ServerProcess.Start(server, review);
             }
             catch { lease?.Dispose(); throw; }
             if (lease != null) next.Attach(lease);

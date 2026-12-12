@@ -14,7 +14,7 @@ internal static class ServerDownloads
     private const string Manifest = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
     private const string Fabric = "https://meta.fabricmc.net/v2/versions";
     private const string Paper = "https://fill.papermc.io/v3/projects/paper";
-    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true })
         { Timeout = TimeSpan.FromSeconds(25), MaxResponseContentBufferSize = 12 * 1024 * 1024 };
 
     static ServerDownloads() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MC-TabulaImperi/2.0 (desktop Minecraft server manager)");
@@ -105,18 +105,19 @@ internal static class ServerDownloads
         }
     }
 
-    internal static async Task Fetch(ServerDownload download, string target, IProgress<int> progress, CancellationToken token)
+    internal static async Task<string> Fetch(ServerDownload download, string target, IProgress<int> progress, CancellationToken token, HttpClient? client = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromMinutes(4));
         token = timeout.Token;
-        using var response = await Http.GetAsync(download.Url, HttpCompletionOption.ResponseHeadersRead, token);
+        using var response = await (client ?? Http).GetAsync(download.Url, HttpCompletionOption.ResponseHeadersRead, token);
         if (!response.IsSuccessStatusCode) throw new IOException(T("The JAR provider returned error {0}.", "Il fornitore del JAR ha risposto con errore {0}.", (int)response.StatusCode));
         const long limit = 512L * 1024 * 1024;
         var size = response.Content.Headers.ContentLength;
         if (size > limit) throw new IOException(T("The JAR exceeds 512 MiB.", "Il JAR supera 512 MiB."));
         await using var input = await response.Content.ReadAsStreamAsync(token);
         using var hash = IncrementalHash.CreateHash(download.Algorithm);
+        using var fingerprint = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         await using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, FileOptions.Asynchronous))
         {
             var buffer = new byte[131072];
@@ -128,16 +129,27 @@ internal static class ServerDownloads
                 if (written > limit) throw new IOException(T("The JAR exceeds 512 MiB.", "Il JAR supera 512 MiB."));
                 await output.WriteAsync(buffer.AsMemory(0, count), token);
                 hash.AppendData(buffer, 0, count);
+                fingerprint.AppendData(buffer, 0, count);
                 var percent = size is > 0 ? (int)Math.Min(99, 100 * written / size.Value) : 0;
                 if (percent != last) { last = percent; progress.Report(percent); }
             }
             if (size is > 0 && written != size) throw new IOException(T("The JAR download is incomplete.", "Il download del JAR è incompleto."));
         }
-        if (download.Recipe.Software != "Fabric" && (download.Hash.Length == 0 ||
-            !Convert.ToHexString(hash.GetHashAndReset()).Equals(download.Hash, StringComparison.OrdinalIgnoreCase)))
+        try
+        {
+            ValidateChecksum(download, Convert.ToHexString(hash.GetHashAndReset()));
+            VerifyLauncher(target);
+            progress.Report(100);
+            return Convert.ToHexString(fingerprint.GetHashAndReset());
+        }
+        catch { File.Delete(target); throw; }
+    }
+
+    internal static void ValidateChecksum(ServerDownload download, string actual)
+    {
+        if (download.Recipe.Software == "Fabric" && download.Hash.Length == 0) return;
+        if (download.Hash.Length == 0 || !actual.Equals(download.Hash, StringComparison.OrdinalIgnoreCase))
             throw new IOException(T("The downloaded JAR does not match the published checksum.", "Il JAR scaricato non corrisponde al checksum pubblicato."));
-        VerifyLauncher(target);
-        progress.Report(100);
     }
 
     internal static string VerifyLauncher(string path)

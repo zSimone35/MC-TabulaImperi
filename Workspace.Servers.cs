@@ -160,13 +160,13 @@ public partial class Workspace
             var download = await ServerDownloads.Resolve(desired, token);
             var target = Storage.Within(destination, Path.Combine(destination, download.File));
             if (Path.Exists(target)) throw new IOException(T("The JAR already exists in the destination. Use Link folder.", "Il JAR esiste già nella destinazione. Usa Collega cartella."));
-            await ServerDownloads.Fetch(download, temp, progress, token);
+            var fingerprint = await ServerDownloads.Fetch(download, temp, progress, token);
             token.ThrowIfCancellationRequested();
             File.Move(temp, target);
             placed = target;
             var folderType = new Server { Software = download.Recipe.Software }.AddonFolder;
             if (folderType != null) Directory.CreateDirectory(Storage.Within(destination, Path.Combine(destination, folderType)));
-            LinkRecovered(server, destination, target, download.Recipe);
+            LinkRecovered(server, destination, target, download.Recipe, fingerprint);
             committed = true;
         }
         finally
@@ -184,12 +184,12 @@ public partial class Workspace
             throw new IOException(T("The folder is already linked to another server.", "La cartella è già associata a un altro server."));
     }
 
-    private void LinkRecovered(Server server, string folder, string jar, ServerRecipe? recipe)
+    private void LinkRecovered(Server server, string folder, string jar, ServerRecipe? recipe, string? fingerprint = null)
     {
         CheckRecoveryFolder(server, folder);
         jar = Storage.Within(folder, jar);
         var old = (server.Folder, server.Jar, server.Software, server.Installation, server.GameVersion, server.DetectedVersionJar,
-            server.LiveVersion, server.DetectedJava, server.PendingAddons, server.CustomInstallation);
+            server.LiveVersion, server.DetectedJava, server.PendingAddons, server.CustomInstallation, server.DownloadedLauncherSha256, server.ApprovedLaunchSha256);
         var previousRecipe = ServerDownloads.Recall(server);
         try
         {
@@ -197,6 +197,8 @@ public partial class Workspace
                 File.Exists(Storage.Within(folder, Path.Combine(folder, ".tabula-pending-addons", Storage.FileName(item.Stage))))).ToList();
             server.Folder = folder;
             server.Jar = jar;
+            server.DownloadedLauncherSha256 = fingerprint;
+            server.ApprovedLaunchSha256 = null;
             server.LiveVersion = "";
             server.DetectedJava = 0;
             server.DetectedVersionJar = "";
@@ -212,7 +214,7 @@ public partial class Workspace
         catch
         {
             (server.Folder, server.Jar, server.Software, server.Installation, server.GameVersion, server.DetectedVersionJar,
-                server.LiveVersion, server.DetectedJava, server.PendingAddons, server.CustomInstallation) = old;
+                server.LiveVersion, server.DetectedJava, server.PendingAddons, server.CustomInstallation, server.DownloadedLauncherSha256, server.ApprovedLaunchSha256) = old;
             throw;
         }
     }

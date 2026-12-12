@@ -77,6 +77,7 @@ public partial class Workspace
         var grid = GridOf([], 0, -1, 0);
         var summary = GridOf([304, -1], -1);
         var quick = Stack(Text(T("Summary", "Riepilogo"), 17, "Ink", true),
+            Wrap(T("This ZIP contains Java code. Importing does not run it. Check the launcher and add-ons before starting.", "Lo ZIP contiene codice Java. L’importazione non lo esegue. Controlla launcher e addon prima dell’avvio."), 13, "Accent"),
             Labeled(T("Minecraft version", "Versione Minecraft"), Wrap(archive.Main.Version.Length > 0 ? archive.Main.Version : T("Detected on first start", "Rilevata al primo avvio"), 13, "Ink")),
             Labeled(T("Server software and launcher JAR", "Software e JAR di avvio"), Wrap($"{SoftwareLabel(archive.Main.Software)} · {Path.GetFileName(archive.Main.Path)}", 13, "Ink")),
             OverviewList(T("Mods and plugins · {0}", "Mod e plugin · {0}", archive.Mods.Length), archive.Mods, 10),

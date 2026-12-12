@@ -46,6 +46,8 @@ public partial class Workspace
         var server = selected!;
         var version = server.Version();
         var kind = server.AddonFolder == "mods" ? "Mod" : "Plugin";
+        var subtitle = browsing ? T("Modrinth downloads require SHA-512. Install only trusted projects.",
+            "I download Modrinth richiedono SHA-512. Installa solo progetti affidabili.") : $"{kind} · {ServerSubtitle(server)}";
         var view = GridOf([], 0, 0, -1);
         body.Children.Add(view);
         var openFolder = Button(T("Open {0} folder", "Apri cartella {0}", server.AddonFolder), () =>
@@ -54,11 +56,11 @@ public partial class Workspace
             if (Directory.Exists(folder)) ShowInFiles(Path.Combine(folder, "."));
             else Notify(T("The folder will be created during the first installation.", "La cartella sarà creata con la prima installazione."));
         }, "Quiet", "E838");
-        Put(view, Heading(T("Mods and plugins", "Mod e plugin"), $"{kind} · {ServerSubtitle(server)}", openFolder));
+        Put(view, Heading(T("Mods and plugins", "Mod e plugin"), subtitle, openFolder));
         var tabs = Row(Button(T("Installed", "Installati"), () => Switch(false), browsing ? null : "Primary"),
             Button(T("Catalog", "Catalogo"), () => Switch(true), browsing ? "Primary" : null, "E721"));
         tabs.Margin = new Thickness(0, 0, 0, 10);
-        Put(view, tabs, 1);
+        Put(view, Stack(tabs, PrivacyNotice(false)), 1);
         void Switch(bool showCatalog)
         {
             if (browsing == showCatalog) return;
@@ -140,7 +142,7 @@ public partial class Workspace
         {
             if (browsing && resultKey != SearchKey()) await Task.WhenAll(Reload(), Search());
             else await Reload();
-            if (!browsing && localReady && local.Length > 0) await CheckUpdates();
+            if (settings.MatchAddons && !browsing && localReady && local.Length > 0) await CheckUpdates();
         });
 
         string SearchKey() => $"{version}|{catalogSearch}|{catalogFilter}";
@@ -161,7 +163,7 @@ public partial class Workspace
                 updates = updates.Where(change => !Queued(change.Item.Project!) &&
                     scanned.Any(item => item.Path == change.Item.Path && item.Version != change.Release.Version)).ToArray();
                 if (browsing)
-                    local = await Catalog.ResolveInstalled(scanned, token);
+                    local = await MatchInstalled(scanned, token);
                 failure = null;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -254,15 +256,15 @@ public partial class Workspace
 
         async Task CheckUpdates()
         {
-            if (!IsHere() || scanningUpdates || reading || catalogMutation || version.Length == 0) return;
+            if (!settings.MatchAddons || !IsHere() || scanningUpdates || reading || catalogMutation || version.Length == 0) return;
             var revision = localRevision;
             scanningUpdates = true;
             failure = null;
             Draw();
             try
             {
-                var checkedItems = await Catalog.ResolveInstalled(local, token);
-                var found = await Catalog.Updates(server, checkedItems, token);
+                var checkedItems = await MatchInstalled(local, token);
+                var found = await Catalog.Updates(server, checkedItems, token, lookupClient);
                 if (!IsHere() || revision != localRevision || catalogMutation) return;
                 local = checkedItems;
                 updates = found.Where(item => !Queued(item.Item.Project!)).ToArray();
@@ -282,7 +284,8 @@ public partial class Workspace
             var activeFilters = (catalogFilter.Category.Length > 0 ? 1 : 0) + (catalogFilter.Sort != "relevance" ? 1 : 0)
                 + (catalogFilter.Side.Length > 0 ? 1 : 0) + (catalogFilter.OpenSource ? 1 : 0);
             filters.Content = activeFilters > 0 ? T("Filters ({0})", "Filtri ({0})", activeFilters) : T("Filters", "Filtri");
-            scan.IsEnabled = localReady && local.Length > 0 && version.Length > 0 && !scanningUpdates && !catalogMutation;
+            scan.Visibility = settings.MatchAddons ? Visibility.Visible : Visibility.Collapsed;
+            scan.IsEnabled = settings.MatchAddons && localReady && local.Length > 0 && version.Length > 0 && !scanningUpdates && !catalogMutation;
             refresh.IsEnabled = !reading && !scanningUpdates;
             updateAll.Visibility = updates.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             updateAll.IsEnabled = !scanningUpdates && !catalogMutation;
@@ -459,6 +462,14 @@ public partial class Workspace
         async Task ChangeInstalled(InstalledAddon addon)
         {
             if (addon.Project?.Provider == "Modrinth") { await ShowVersions(addon.Project, addon); return; }
+            if (!settings.MatchAddons)
+            {
+                Confirm(T("JAR identification is off", "Riconoscimento JAR disattivato"),
+                    T("Link the JAR manually from its menu or enable Modrinth identification in settings.",
+                        "Abbina il JAR dal suo menu o abilita il riconoscimento su Modrinth nelle impostazioni."),
+                    PrivacyTitle, () => Dispatcher.InvokeAsync(OpenPrivacy));
+                return;
+            }
             var identified = await Catalog.Identify(Storage.Within(server.Folder, addon.Path), token);
             if (IsHere()) await ShowVersions(identified.Project, addon);
         }
@@ -501,7 +512,7 @@ public partial class Workspace
             {
                 var wanted = await select();
                 var links = server.AddonLinks.ToArray();
-                var installed = await Catalog.ResolveInstalled(await Task.Run(() => Catalog.Scan(server, links), token), token);
+                var installed = await MatchInstalled(await Task.Run(() => Catalog.Scan(server, links), token), token);
                 var unique = new Dictionary<string, PlannedAddon>(StringComparer.Ordinal);
                 foreach (var (project, release, old) in wanted)
                 {

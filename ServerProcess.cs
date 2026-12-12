@@ -55,12 +55,13 @@ internal sealed class ServerProcess : IDisposable
     internal Phase State { get { lock (gate) return phase; } }
     internal bool Active => State is Phase.Starting or Phase.Online or Phase.Stopping;
 
-    internal static async Task<ServerProcess> Start(Server server)
+    internal static async Task<ServerProcess> Start(Server server, LaunchReview review)
     {
         if (!Directory.Exists(server.Folder) || !File.Exists(server.Jar))
             throw new IOException(T("Check the folder and JAR paths in Configuration.", "Controlla i percorsi della cartella e del JAR in Configurazione."));
         var required = await DetectJava(server);
         server.DetectedJava = required;
+        await Task.Run(() => review.VerifyInstalled(server));
         var executable = string.IsNullOrWhiteSpace(server.Java) ? "java.exe" : server.Java;
         if (required > 0) executable = await FindJava(executable, required, server.Java == null);
         else executable = await FindJava(executable, 0, server.Java == null);
@@ -306,7 +307,7 @@ internal sealed class ServerProcess : IDisposable
         return Math.Clamp(server.RamMb, range.Minimum * 1024, range.Maximum * 1024);
     }
 
-    private static readonly HttpClient Mojang = new(new HttpClientHandler { AllowAutoRedirect = false })
+    private static readonly HttpClient Mojang = new(new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true })
         { Timeout = TimeSpan.FromSeconds(7), MaxResponseContentBufferSize = 8_388_608 };
     internal static async Task<int> DetectJava(Server server)
     {

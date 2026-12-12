@@ -175,11 +175,17 @@ public partial class Workspace
         var chartPanel = Panel(Stack(Heading(T("Performance", "Prestazioni"), T("CPU and memory · last 10 minutes", "CPU e memoria · ultimi 10 minuti")), chart, chartLabel));
         var alerts = Wrap(T("No active warnings.", "Nessun avviso attivo."), 13);
         var alertPanel = Panel(Stack(Heading(T("Warnings", "Avvisi")), alerts));
+        var access = Wrap("", 13, "Ink");
+        access.Margin = new Thickness(0, 5, 0, 0);
+        var nextRead = DateTime.MinValue;
+        ServerAccess configured = default;
         var local = Text(LocalAddress(server), 15, "Ink", true);
         local.VerticalAlignment = VerticalAlignment.Center;
         var addressNote = Wrap("");
-        var connection = Panel(Stack(Heading(T("Local address", "Indirizzo locale"), null,
-            Button(T("Copy address", "Copia indirizzo"), () => CopyLocalAddress(server), null, "E8C8")), local, addressNote), 13);
+        var actions = Row(Button(T("Review access", "Verifica accessi"), () => Navigate(Page.Properties), "Quiet"),
+            Button(T("Copy address", "Copia indirizzo"), () => CopyLocalAddress(server), null, "E8C8"));
+        var connection = Panel(Stack(Heading(T("Local address", "Indirizzo locale"), null, actions),
+            local, addressNote, access), 13);
         connection.Margin = new Thickness(0, 10, 0, 0);
         var bottom = GridOf([-2, -1]);
         Put(bottom, chartPanel);
@@ -210,6 +216,19 @@ public partial class Workspace
             chart.InvalidateVisual();
             chartLabel.Text = chart.Samples.Length == 0 ? T("Waiting for samples", "In attesa di campioni") : T("● CPU     ● RAM as a share of the Java limit", "● CPU     ● RAM rispetto al limite Java");
             var issues = new List<string>();
+            if (DateTime.UtcNow >= nextRead)
+            {
+                nextRead = DateTime.UtcNow.AddSeconds(3);
+                configured = ServerAccess.Read(server);
+                access.Text = "server.properties   ·   " + configured.Summary;
+            }
+            if (configured.Online == false) issues.Add(T("Account verification is off. Protect direct connections against impersonation.",
+                "Verifica account disattivata. Proteggi gli accessi diretti dal furto di identità."));
+            if (configured.Rcon == true) issues.Add(T("RCON allows remote commands. Restrict access to a trusted network.",
+                "RCON consente comandi remoti. Limita l’accesso a una rete fidata."));
+            if (configured.Online == null || configured.Rcon == null || configured.Whitelist == null)
+                issues.Add(T("Some access settings are missing or unreadable. Check server.properties.",
+                    "Alcune impostazioni di accesso mancano o sono illeggibili. Verifica server.properties."));
             if (!Directory.Exists(server.Folder) || !File.Exists(server.Jar)) issues.Add(T("Fix the launcher path in Configuration.", "Percorso di avvio da correggere in Configurazione."));
             if (live?.State == Phase.Failed) issues.Add(T("Startup failed. See the console for details.", "Avvio fallito. Consulta la console per i dettagli."));
             if (server.Version().Length == 0) issues.Add(T("The Minecraft version will appear after the first start.", "La versione Minecraft apparirà dopo il primo avvio."));
@@ -225,7 +244,7 @@ public partial class Workspace
     {
         internal Sample[] Samples = [];
         internal long Ram;
-        internal MetricChart() => Height = 178;
+        internal MetricChart() => Height = 162;
 
         protected override void OnRender(DrawingContext dc)
         {
@@ -305,7 +324,7 @@ public partial class Workspace
             })),
             Button(T("Open playit.gg", "Apri playit.gg"), () => Guard(() => Launch("https://playit.gg")), "Quiet")));
         section.Children.Add(new Border { Height = 12 });
-        section.Children.Add(Wrap(T("Start the playit.gg agent separately.", "L’agente playit.gg si avvia separatamente.")));
+        section.Children.Add(Wrap(T("Saving an address does not test internet access. Check account verification and the whitelist before sharing it. Start the playit.gg agent separately.", "Salvare un indirizzo non verifica la raggiungibilità da Internet. Controlla la verifica account e la whitelist prima di condividerlo. Avvia separatamente l’agente playit.gg.")));
         var panel = Panel(section, 18);
         panel.MaxWidth = 720;
         panel.HorizontalAlignment = HorizontalAlignment.Left;
@@ -372,7 +391,7 @@ public partial class Workspace
             if (java.Text.Trim().Length > 0 && !File.Exists(java.Text.Trim())) throw new IOException(T("The java.exe path does not exist.", "Il percorso di java.exe non esiste."));
             var previous = (server.Name, server.Folder, server.Jar, server.Software, server.Java, server.JavaRequired,
                 server.RamMb, server.Unrestricted, server.GameVersion, server.LiveVersion, server.DetectedJava, server.DetectedVersionJar,
-                server.Installation, server.CustomInstallation);
+                server.Installation, server.CustomInstallation, server.DownloadedLauncherSha256);
             (server.Name, server.Folder, server.Jar, server.Software, server.Java, server.JavaRequired,
                 server.RamMb, server.Unrestricted, server.GameVersion, server.LiveVersion, server.DetectedJava, server.DetectedVersionJar) =
                 (name.Text.Trim(), root, newJar, kind, java.Text.Trim().Length == 0 ? null : Path.GetFullPath(java.Text.Trim()),
@@ -380,6 +399,7 @@ public partial class Workspace
                     server.Jar == newJar ? server.DetectedJava : 0, server.Jar == newJar ? server.DetectedVersionJar : "");
             if (!string.Equals(previous.Jar, newJar, StringComparison.OrdinalIgnoreCase))
             {
+                server.DownloadedLauncherSha256 = null;
                 server.Installation = null;
                 server.CustomInstallation = false;
                 server.Installation = ServerDownloads.Recall(server);
@@ -390,7 +410,7 @@ public partial class Workspace
             {
                 (server.Name, server.Folder, server.Jar, server.Software, server.Java, server.JavaRequired,
                     server.RamMb, server.Unrestricted, server.GameVersion, server.LiveVersion, server.DetectedJava, server.DetectedVersionJar,
-                    server.Installation, server.CustomInstallation) = previous;
+                    server.Installation, server.CustomInstallation, server.DownloadedLauncherSha256) = previous;
                 throw;
             }
             ResetFiles();
@@ -434,6 +454,9 @@ public partial class Workspace
         var size = SliderFor(T("Console text size", "Dimensione testo console"), 11, 20, settings.ConsoleFont);
         var interval = SliderFor(T("Refresh interval", "Intervallo aggiornamento"), 1, 5, settings.RefreshSeconds);
         var follow = new CheckBox { Content = T("Follow new lines automatically", "Segui automaticamente le nuove righe"), IsChecked = settings.FollowConsole };
+        var skins = new CheckBox { Content = T("Load skins from Mojang", "Carica le skin da Mojang"), IsChecked = settings.OnlineSkins };
+        var matching = new CheckBox { Content = T("Identify JARs on Modrinth", "Riconosci i JAR su Modrinth"), IsChecked = settings.MatchAddons };
+        var privacy = Heading(PrivacyTitle);
         var diagnostics = new CheckBox { Content = T("Log interface activity", "Registra le attività dell’interfaccia"), IsChecked = settings.DiagnosticsEnabled };
         var preview = new Image { Source = Wallpaper(), Height = 122, Stretch = Stretch.UniformToFill, ClipToBounds = true };
         var sizeField = (StackPanel)Labeled(T("Console text size · {0:0}", "Dimensione testo console · {0:0}", size.Value), size);
@@ -443,9 +466,15 @@ public partial class Workspace
             new Border { Child = preview, Margin = new Thickness(0, 0, 0, 14), ClipToBounds = true },
             new Border { BorderBrush = Brush("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 1, 0, 13) },
             sizeField, Labeled(T("Console behavior", "Comportamento console"), follow), refreshField,
-            Heading(T("Privacy and diagnostics", "Privacy e diagnostica")),
-            Wrap(T("The log stores dates, screens, actions, shortcuts and errors on this PC. Entries can include local paths. Tabula Imperi keeps up to two files of about 2 MB each in AppData and never uploads them.", "Il registro salva su questo PC data, schermata, azioni, scorciatoie ed errori, che possono includere percorsi locali. Tabula Imperi non invia il registro. Conserva fino a due file da circa 2 MB in AppData.")),
-            Labeled(T("Interface logs", "Log interfaccia"), diagnostics));
+            privacy,
+            Labeled(T("Player avatars", "Avatar giocatori"), Stack(skins, Wrap(SkinInfo, 12))),
+            Labeled(T("Mod and plugin updates", "Aggiornamenti mod e plugin"), Stack(matching, Wrap(AddonInfo, 12))),
+            Labeled(T("Interface logs", "Log interfaccia"), Stack(diagnostics,
+                Wrap(T("Dates, screens, actions, shortcuts and errors stay on this PC in up to two files of about 2 MB each.",
+                    "Date, schermate, azioni, scorciatoie ed errori restano sul PC in due file da circa 2 MB ciascuno."), 12))),
+            Wrap(@"%LOCALAPPDATA%\TabulaImperiV2\diagnostica", 12, "Ink"),
+            Wrap(T("Remove file paths, addresses, player names and secrets before sharing logs.",
+                "Prima di condividere i log, rimuovi percorsi, indirizzi, nomi dei giocatori e credenziali."), 12));
         backgrounds.SelectionChanged += (_, _) =>
         {
             preview.Source = Wallpaper(backgrounds.SelectedIndex);
@@ -465,16 +494,28 @@ public partial class Workspace
             settings.RefreshSeconds = (int)interval.Value;
             settings.FollowConsole = follow.IsChecked == true;
             var oldDiagnostics = settings.DiagnosticsEnabled;
+            var oldPrivacy = (settings.OnlineSkins, settings.MatchAddons);
+            settings.OnlineSkins = skins.IsChecked == true;
+            settings.MatchAddons = matching.IsChecked == true;
             var oldLanguage = settings.Language;
             settings.Language = language.SelectedIndex == 1 ? Italian : English;
             settings.DiagnosticsEnabled = diagnostics.IsChecked == true;
             try { Save(); }
             catch
             {
+                (settings.OnlineSkins, settings.MatchAddons) = oldPrivacy;
                 settings.DiagnosticsEnabled = oldDiagnostics;
                 settings.Language = oldLanguage;
                 throw;
             }
+            if (!settings.OnlineSkins && oldPrivacy.OnlineSkins)
+            {
+                skinRequests.Cancel();
+                skinRequests.Dispose();
+                skinRequests = new();
+                skinCache.Clear();
+            }
+            if (settings.MatchAddons != oldPrivacy.MatchAddons) ResetCatalog();
             if (settings.Language != oldLanguage)
             {
                 UseLanguage(settings.Language);
@@ -495,7 +536,13 @@ public partial class Workspace
             })));
         actions.Margin = new Thickness(0, 10, 0, 0);
         var layout = GridOf([], -1, 0);
-        Put(layout, Scroll(client));
+        var scroll = Scroll(client);
+        Put(layout, scroll);
+        if (scrollToPrivacy)
+        {
+            scrollToPrivacy = false;
+            scroll.Loaded += (_, _) => scroll.ScrollToEnd();
+        }
         Put(layout, actions, 1);
         var panel = Panel(layout, 18);
         panel.HorizontalAlignment = HorizontalAlignment.Left;

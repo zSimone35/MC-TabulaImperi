@@ -20,15 +20,17 @@ Tabula Imperi 2 is a Windows desktop client for running Minecraft Java Edition s
 
 ## Download and requirements
 
-**[Download the Windows x64 installer](https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.1.1/MC-TabulaImperi-2.1.1-Setup-win-x64.exe)** · [Release notes and checksum](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.1.1)
+**[Download the Windows x64 installer](https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.2.0/MC-TabulaImperi-2.2.0-Setup-win-x64.exe)** · [Release notes and checksum](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.2.0)
 
-Tabula Imperi 2.1.1 runs on 64-bit Windows 10 and 11. The installer includes the .NET 10 runtime. Use a Java version compatible with your Minecraft server. The client supports English and Italian.
+Tabula Imperi 2.2.0 runs on 64-bit Windows 10 and 11. The installer includes the .NET 10 runtime. Use a Java version compatible with your Minecraft server. The client supports English and Italian.
 
 ## Security
 
-Use **2.1.1** for the updated .NET runtime. The installer is unsigned. Compare its SHA-256 with the [release notes](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.1.1) before running it.
+Use **2.2.0** for launch confirmations and privacy controls. The installer is unsigned. Compare its SHA-256 with the [release notes](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.2.0) before running it.
 
-Only run servers, mods and plugins you trust. [Security and privacy](SECURITY.md) · [Report a vulnerability privately](https://github.com/zSimone35/MC-TabulaImperi/security/advisories/new)
+Review launch files before granting them your Windows permissions. Manage Mojang skins, Modrinth matching and local logs under **App settings → Privacy and diagnostics**.
+
+[Security and privacy](SECURITY.md) · [Report a vulnerability privately](https://github.com/zSimone35/MC-TabulaImperi/security/advisories/new)
 
 ## Build from source
 
@@ -42,5 +44,7 @@ if ($LASTEXITCODE -eq 0) {
     & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\Installer.iss
 }
 ```
+
+[Release verification checklist](RELEASING.md)
 
 Tabula Imperi is an independent project with no affiliation with Mojang or Microsoft.

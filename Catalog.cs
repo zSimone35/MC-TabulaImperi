@@ -18,7 +18,7 @@ internal static class Catalog
     private const string Modrinth = "https://api.modrinth.com/v2";
     internal const int PageSize = 24;
     private const long MaxJar = 128L * 1024 * 1024;
-    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true })
         { Timeout = TimeSpan.FromSeconds(25), MaxResponseContentBufferSize = 8 * 1024 * 1024 };
 
     static Catalog() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("TabulaImperi/2.0");
@@ -189,14 +189,14 @@ internal static class Catalog
         }
     }
 
-    internal static async Task<InstalledAddon[]> ResolveInstalled(InstalledAddon[] items, CancellationToken token)
+    internal static async Task<InstalledAddon[]> ResolveInstalled(InstalledAddon[] items, CancellationToken token, HttpClient? client = null)
     {
         var result = items.ToDictionary(item => item.Path, StringComparer.OrdinalIgnoreCase);
         var unknown = await Task.Run(() => items.Where(item => item.Project?.Provider != "Modrinth")
             .Select(item => (Addon: item, Hash: Hash(item.Path))).ToArray(), token);
         foreach (var batch in unknown.Chunk(60))
         {
-            using var json = await QueryHashes("version_files", new { hashes = batch.Select(item => item.Hash), algorithm = "sha1" }, token);
+            using var json = await QueryHashes(client ?? Http, "version_files", new { hashes = batch.Select(item => item.Hash), algorithm = "sha1" }, token);
             foreach (var (addon, hash) in batch)
             {
                 var match = Property(json.RootElement, hash);
@@ -212,7 +212,7 @@ internal static class Catalog
         return items.Select(item => result[item.Path]).ToArray();
     }
 
-    internal static async Task<(InstalledAddon Item, Release Release)[]> Updates(Server server, InstalledAddon[] items, CancellationToken token)
+    internal static async Task<(InstalledAddon Item, Release Release)[]> Updates(Server server, InstalledAddon[] items, CancellationToken token, HttpClient? client = null)
     {
         var version = server.Version();
         if (version.Length == 0) return [];
@@ -222,7 +222,7 @@ internal static class Catalog
         foreach (var batch in matched.Chunk(60))
         {
             var loader = Loader(server);
-            using var json = await QueryHashes("version_files/update", new
+            using var json = await QueryHashes(client ?? Http, "version_files/update", new
             {
                 hashes = batch.Select(item => item.Hash), algorithm = "sha1", loaders = new[] { loader }, game_versions = new[] { version }
             }, token);
@@ -237,10 +237,10 @@ internal static class Catalog
         return updates.ToArray();
     }
 
-    private static async Task<JsonDocument> QueryHashes(string route, object body, CancellationToken token)
+    private static async Task<JsonDocument> QueryHashes(HttpClient client, string route, object body, CancellationToken token)
     {
         using var content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
-        using var response = await Http.PostAsync($"{Modrinth}/{route}", content, token);
+        using var response = await client.PostAsync($"{Modrinth}/{route}", content, token);
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(token);
         return await JsonDocument.ParseAsync(stream, cancellationToken: token);
@@ -381,7 +381,8 @@ internal static class Catalog
     {
         if (!JarName(release.File)) throw new IOException(T("Invalid JAR name.", "Nome del JAR non valido."));
         Storage.FileName(release.File);
-        if (release.Sha1.Length != 40 && release.Sha512.Length != 128) throw new IOException(T("The catalog did not provide a verifiable hash.", "Il catalogo non ha fornito un hash verificabile."));
+        if (release.Sha512.Length != 128 || !release.Sha512.All(Uri.IsHexDigit))
+            throw new IOException(T("Modrinth did not supply a valid SHA-512 checksum. Download canceled.", "Modrinth non ha fornito un checksum SHA-512 valido. Download annullato."));
         if (release.Url.Length == 0) throw new IOException(T("Download the JAR from the author's website and import it into the folder using the file manager.", "Scarica il JAR dal sito dell’autore e importalo nella cartella dal file manager."));
         var directory = AddonDirectory(server);
         Directory.CreateDirectory(directory);
@@ -399,7 +400,7 @@ internal static class Catalog
                 var sha1 = Hash(temp);
                 using var stream = File.OpenRead(temp);
                 if (release.Sha1.Length > 0 && !sha1.Equals(release.Sha1, StringComparison.OrdinalIgnoreCase) ||
-                    release.Sha512.Length > 0 && !Convert.ToHexString(SHA512.HashData(stream)).Equals(release.Sha512, StringComparison.OrdinalIgnoreCase))
+                    !Convert.ToHexString(SHA512.HashData(stream)).Equals(release.Sha512, StringComparison.OrdinalIgnoreCase))
                     throw new IOException(T("The downloaded file does not match the catalog hash.", "Il file scaricato non corrisponde all’hash del catalogo."));
                 stream.Position = 0;
                 using var archive = new ZipArchive(stream);
@@ -407,7 +408,7 @@ internal static class Catalog
                     throw new IOException(T("The JAR lacks the descriptor required by the server.", "Il JAR non contiene il descrittore richiesto dal server."));
                 return sha1;
             }, token);
-            var link = new AddonLink(release.File, hash, project, release.Version, release.Id);
+            var link = new AddonLink(release.File, hash, project, release.Version, release.Id, release.Sha512);
             var original = old == null ? null : Storage.Within(directory, old.Path);
             var plan = new PendingAddon(link, name, original == null ? null : Path.GetFileName(original),
                 original == null ? null : Hash(original), enable || old?.Enabled != false);
@@ -436,12 +437,23 @@ internal static class Catalog
         return (target, original);
     }
 
+    internal static string VerifiedStage(Server server, PendingAddon plan)
+    {
+        var staging = Storage.Within(server.Folder, Path.Combine(server.Folder, ".tabula-pending-addons"));
+        var temp = Storage.Within(staging, Path.Combine(staging, Storage.FileName(plan.Stage)));
+        if (plan.Link.Sha512 is not { Length: 128 } expected)
+            throw new IOException(T("Cancel this older queued download and download it again to verify SHA-512.", "Annulla questo vecchio download in coda e scaricalo di nuovo per verificare lo SHA-512."));
+        using var stream = File.OpenRead(temp);
+        if (!Convert.ToHexString(SHA512.HashData(stream)).Equals(expected, StringComparison.OrdinalIgnoreCase))
+            throw new IOException(T("The queued JAR has been modified.", "Il JAR in attesa è stato modificato."));
+        return temp;
+    }
+
     internal static void Apply(Server server, PendingAddon plan, Action persist)
     {
         var (target, original) = ValidateTarget(server, plan);
-        var staging = Storage.Within(server.Folder, Path.Combine(server.Folder, ".tabula-pending-addons"));
-        var temp = Storage.Within(staging, Path.Combine(staging, Storage.FileName(plan.Stage)));
-        if (Hash(temp) != plan.Link.Sha1) throw new IOException(T("The queued JAR has been modified.", "Il JAR in attesa è stato modificato."));
+        var temp = VerifiedStage(server, plan);
+        var staging = Path.GetDirectoryName(temp)!;
         var rollback = Path.Combine(staging, $".tabula-prev-{Guid.NewGuid():N}");
         bool moved = false, installed = false;
         try

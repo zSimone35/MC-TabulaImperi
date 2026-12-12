@@ -1,3 +1,13 @@
 bin/
 obj/
 /Albero interfaccia.md
+*.pfx
+*.p12
+*.key
+*.pem
+.env
+.env.*
+*.jsonl
+*.log
+settings.json
+server.properties

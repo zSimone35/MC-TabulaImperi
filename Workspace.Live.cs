@@ -168,11 +168,12 @@ public partial class Workspace
         }, "Primary", "E710");
         var count = Text("", 13, "Muted");
         count.Margin = new Thickness(0, 0, 0, 12);
-        body.Children.Add(Scroll(Stack(Heading(T("Players", "Giocatori"), null, Row(update, add)), count, Panel(entries, 12))));
+        body.Children.Add(Scroll(Stack(Heading(T("Players", "Giocatori"), null, Row(update, add)), PrivacyNotice(true), count, Panel(entries, 12))));
         string? identity = null;
         string[] ops = [];
         string[] allowed = [];
         bool whitelist = false;
+        bool? configuredWhitelist = null;
         DateTime nextDisk = DateTime.MinValue;
         var errors = new List<string>();
         void Draw(bool poll = true)
@@ -183,7 +184,8 @@ public partial class Workspace
             if (DateTime.UtcNow >= nextDisk)
             {
                 nextDisk = DateTime.UtcNow.AddSeconds(2);
-                whitelist = string.Equals(Storage.Property(server, "server.properties", "white-list"), "true", StringComparison.OrdinalIgnoreCase);
+                configuredWhitelist = ServerAccess.Read(server).Whitelist;
+                whitelist = configuredWhitelist == true;
                 errors.Clear();
                 ops = ReadUsers("ops.json");
                 allowed = whitelist ? ReadUsers("whitelist.json") : [];
@@ -203,11 +205,11 @@ public partial class Workspace
                 }
             }
             var signature = string.Join(',', online.Select(name => $"{name}={live?.Experience(name)}")) + "|" + string.Join(',', ops)
-                + "|" + string.Join(',', allowed) + "|" + whitelist + "|" + update.IsEnabled + string.Join('|', errors);
+                + "|" + string.Join(',', allowed) + "|" + configuredWhitelist + "|" + update.IsEnabled + string.Join('|', errors);
             if (identity == signature) return;
             identity = signature;
             count.Text = T("{0} online  ·  {1} operators  ·  ", "{0} online  ·  {1} operatori  ·  ", online.Length, ops.Length) +
-                (whitelist ? T("Whitelist enabled ({0})", "Whitelist attiva ({0})", allowed.Length) : T("Whitelist disabled", "Whitelist disattivata"));
+                (configuredWhitelist == null ? T("Whitelist status unknown", "Whitelist da verificare") : whitelist ? T("Whitelist enabled ({0})", "Whitelist attiva ({0})", allowed.Length) : T("Whitelist disabled", "Whitelist disattivata"));
             entries.Children.Clear();
             foreach (var error in errors) entries.Children.Add(Wrap(error, 13, "Accent"));
             foreach (var name in online.Union(ops, StringComparer.OrdinalIgnoreCase).Union(allowed, StringComparer.OrdinalIgnoreCase).Order())
@@ -254,7 +256,11 @@ public partial class Workspace
     private void ConfirmPlayer(string cmd, string name, string label)
     {
         if (Current is not { State: Phase.Online } live || !ServerProcess.ValidPlayer(name)) return;
-        Confirm(label, T("Confirm this action for {0}.", "Conferma l’azione per {0}.", name), label, () => GuardAsync(() => SendPlayerAction(live, cmd, name)));
+        var message = cmd == "op"
+            ? T("Grant operator rights to {0}? Depending on the OP level, they can change the world, manage players or stop the server. Only grant OP to trusted administrators.",
+                "Assegnare OP a {0}? In base al livello OP potrà modificare il mondo, gestire i giocatori o fermare il server. Concedi OP solo ad amministratori fidati.", name)
+            : T("Confirm this action for {0}.", "Conferma l’azione per {0}.", name);
+        Confirm(label, message, label, () => GuardAsync(() => SendPlayerAction(live, cmd, name)));
     }
 
     private async Task SendPlayerAction(ServerProcess live, string command, string name)

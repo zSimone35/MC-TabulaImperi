@@ -3,6 +3,38 @@ using System.Text.RegularExpressions;
 
 namespace TabulaImperi;
 
+internal readonly record struct ServerAccess(bool? Online, bool? Whitelist, bool? Rcon)
+{
+    internal static ServerAccess Read(Server server)
+    {
+        try
+        {
+            var path = Storage.Within(server.Folder, Path.Combine(server.Folder, "server.properties"));
+            return From(ServerProperties.Read(Storage.ReadText(path)));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or DecoderFallbackException or InvalidDataException)
+        {
+            return default;
+        }
+    }
+
+    internal static ServerAccess From(Dictionary<string, string> properties)
+    {
+        bool? Flag(string name) => bool.TryParse(properties.GetValueOrDefault(name), out var value) ? value : null;
+        return new(Flag("online-mode"), Flag("white-list"), Flag("enable-rcon"));
+    }
+
+    internal static string Status(bool? value) => value switch
+    {
+        true => T("on", "attiva"),
+        false => T("off", "disattivata"),
+        _ => T("unknown", "da verificare")
+    };
+
+    internal string Summary => T("Account verification {0}   ·   Whitelist {1}   ·   RCON {2}",
+        "Verifica account {0}   ·   Whitelist {1}   ·   Console RCON {2}", Status(Online), Status(Whitelist), Status(Rcon));
+}
+
 internal static class ServerProperties
 {
     private static readonly Regex Entry = new(@"^[ \t\f]*(?<key>(?:\\.|[^\s:=\\])+)(?:[ \t\f]+(?:[:=][ \t\f]*)?|[:=][ \t\f]*)?(?<value>.*)$");

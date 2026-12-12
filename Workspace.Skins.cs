@@ -10,7 +10,7 @@ namespace TabulaImperi;
 
 public partial class Workspace
 {
-    private static readonly HttpClient Skins = new(new HttpClientHandler { AllowAutoRedirect = false })
+    private static readonly HttpClient Skins = new(new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true })
         { Timeout = TimeSpan.FromSeconds(7), MaxResponseContentBufferSize = 524_288 };
     private readonly Dictionary<string, (DateTime Expires, Task<BitmapSource?> Fetch)> skinCache = new(StringComparer.OrdinalIgnoreCase);
     private Task<BitmapSource[]>? defaultHeads;
@@ -30,7 +30,7 @@ public partial class Workspace
         async Task Load()
         {
             var fallback = defaultHeads ??= LoadDefaultHeads();
-            if (!ServerProcess.ValidPlayer(player))
+            if (!settings.OnlineSkins || !ServerProcess.ValidPlayer(player))
             {
                 image.Source = (await fallback)[index];
                 return;
@@ -38,7 +38,7 @@ public partial class Workspace
             if (!skinCache.TryGetValue(player, out var lookup) || lookup.Expires < DateTime.UtcNow)
             {
                 if (skinCache.Count >= 128) skinCache.Clear();
-                skinCache[player] = lookup = (DateTime.UtcNow.AddMinutes(15), FetchSkin(player));
+                skinCache[player] = lookup = (DateTime.UtcNow.AddMinutes(15), FetchSkin(player, skinRequests.Token, lookupClient));
             }
             await Task.WhenAny(fallback, lookup.Fetch);
             if (!lookup.Fetch.IsCompleted && fallback.IsCompletedSuccessfully) image.Source = fallback.Result[index];
@@ -135,15 +135,16 @@ public partial class Workspace
         return head;
     }
 
-    private static async Task<BitmapSource?> FetchSkin(string name)
+    private static async Task<BitmapSource?> FetchSkin(string name, CancellationToken token = default, HttpClient? client = null)
     {
         try
         {
             if (!ServerProcess.ValidPlayer(name)) return null;
-            using var profile = JsonDocument.Parse(await Skins.GetByteArrayAsync($"https://api.mojang.com/users/profiles/minecraft/{name}"));
+            client ??= Skins;
+            using var profile = JsonDocument.Parse(await client.GetByteArrayAsync($"https://api.mojang.com/users/profiles/minecraft/{name}", token));
             var uuid = profile.RootElement.GetProperty("id").GetString();
             if (!Guid.TryParse(uuid, out var id)) return null;
-            using var textures = JsonDocument.Parse(await Skins.GetByteArrayAsync($"https://sessionserver.mojang.com/session/minecraft/profile/{id:N}"));
+            using var textures = JsonDocument.Parse(await client.GetByteArrayAsync($"https://sessionserver.mojang.com/session/minecraft/profile/{id:N}", token));
             foreach (var item in textures.RootElement.GetProperty("properties").EnumerateArray())
             {
                 if (item.GetProperty("name").GetString() != "textures") continue;
@@ -153,7 +154,7 @@ public partial class Workspace
                     || uri.Host != "textures.minecraft.net" || uri.UserInfo.Length != 0 || !uri.IsDefaultPort
                     || uri.Scheme is not ("http" or "https")) return null;
                 var target = new UriBuilder(uri) { Scheme = "https", Port = -1 }.Uri;
-                using var stream = new MemoryStream(await Skins.GetByteArrayAsync(target));
+                using var stream = new MemoryStream(await client.GetByteArrayAsync(target, token));
                 var bitmap = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
                 return CropHead(bitmap);
             }
