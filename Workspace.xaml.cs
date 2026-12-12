@@ -31,7 +31,7 @@ public partial class Workspace : Window
     private Action? refreshLive;
     private Action? closeModal;
     private bool starting, catalogMutation, importing;
-    private DateTime lastMetrics;
+    private DateTime lastMetrics, nextVersionCheck;
     private Forms.NotifyIcon? tray;
     private Forms.ToolStripItem? trayOpen, traySettings, trayExit;
     private System.Drawing.Icon? trayIcon;
@@ -184,6 +184,7 @@ public partial class Workspace : Window
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
         if (tray != null) tray.Visible = false;
+        Tick();
     }
 
     private void UpdateTrayLabels()
@@ -234,13 +235,13 @@ public partial class Workspace : Window
             });
             if (selected == live.Server && page == Page.Addons && closeModal == null) Render();
         }
-        if (runtime != null && DateTime.UtcNow - lastMetrics >= TimeSpan.FromSeconds(2))
+        if (runtime?.Active == true && DateTime.UtcNow - lastMetrics >= TimeSpan.FromSeconds(2))
         {
             lastMetrics = DateTime.UtcNow;
-            var metrics = runtime.ReadMetrics(true);
-            if (metrics.Notify && !IsVisible && tray != null)
+            if (runtime.PollMetrics() && !IsVisible && tray != null)
                 tray.ShowBalloonTip(4500, "Tabula Imperi", T("Server performance warning.", "Avviso di prestazioni del server."), Forms.ToolTipIcon.Warning);
         }
+        if (!IsVisible || WindowState == WindowState.Minimized) return;
         UpdatePower();
         refreshLive?.Invoke();
     }
@@ -517,7 +518,12 @@ public partial class Workspace : Window
             phaseLabel.Foreground = Brush(state == Phase.Online ? "Green" : state == Phase.Failed ? "DangerInk" : "Muted");
         }
         if (power == null) return;
-        if (selected != null && versionLabel != null) versionLabel.Text = ServerSubtitle(selected);
+        if (selected != null && versionLabel != null && (versionLabel.Tag as string != selected.LiveVersion || DateTime.UtcNow >= nextVersionCheck))
+        {
+            versionLabel.Tag = selected.LiveVersion;
+            versionLabel.Text = ServerSubtitle(selected);
+            nextVersionCheck = DateTime.UtcNow.AddSeconds(5);
+        }
         var stopping = state == Phase.Stopping;
         var active = state is Phase.Starting or Phase.Online;
         power.Style = (Style)FindResource(active || stopping ? "StopPower" : "StartPower");
@@ -595,12 +601,14 @@ public partial class Workspace : Window
                 if (jar.Exists && server.DetectedVersionJar != Server.JarStamp(jar)) server.LiveVersion = "";
                 applying = server.PendingAddons.Count > 0;
                 ApplyQueuedAddons(server);
+                Guard(() => UpdateDefaultIcon(server));
                 next = await ServerProcess.Start(server, review);
             }
             catch { lease?.Dispose(); throw; }
             if (lease != null) next.Attach(lease);
             runtime?.Dispose();
             runtime = next;
+            lastMetrics = DateTime.MinValue;
             if (selected == server && (page == Page.Console || firstStart))
             {
                 if (firstStart) page = Page.Console;

@@ -237,8 +237,7 @@ public partial class Workspace
                 var server = new Server
                 {
                     Name = draft.Name, Folder = Path.GetFullPath(Path.Combine(target, Path.GetRelativePath(extracted, root))),
-                    Jar = Path.Combine(target, Path.GetRelativePath(extracted, executable)), Software = draft.Software, GameVersion = selectedLauncher.Version,
-                    RamMb = ServerProcess.RamRange().Default * 1024
+                    Jar = Path.Combine(target, Path.GetRelativePath(extracted, executable)), Software = draft.Software, GameVersion = selectedLauncher.Version
                 };
                 ValidateJar(root, executable);
                 Directory.Move(extracted, target);

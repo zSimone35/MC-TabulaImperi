@@ -215,7 +215,7 @@ public partial class Workspace
                 var server = new Server { Name = draft.Name, Folder = target, Jar = Path.Combine(target, file),
                     Software = softwareName, Installation = download?.Recipe,
                     CustomInstallation = download == null, DownloadedLauncherSha256 = fingerprint,
-                    GameVersion = download?.Recipe.Version ?? draft.Version, RamMb = ServerProcess.RamRange().Default * 1024 };
+                    GameVersion = download?.Recipe.Version ?? draft.Version };
                 if (server.AddonFolder is { } addon) Directory.CreateDirectory(Path.Combine(temp, addon));
                 Directory.Move(temp, target);
                 try

@@ -3,6 +3,7 @@
   <SolidColorBrush x:Key="Ink" Color="#F3F4F7" />
   <SolidColorBrush x:Key="Muted" Color="#A5B1C4" />
   <SolidColorBrush x:Key="Accent" Color="#FFCA83" />
+  <SolidColorBrush x:Key="ChartRam" Color="#68D9FF" />
   <SolidColorBrush x:Key="Green" Color="#85D8B1" />
   <SolidColorBrush x:Key="DangerInk" Color="#FFADB2" />
   <SolidColorBrush x:Key="WarningInk" Color="#F5D466" />
@@ -227,7 +228,7 @@
                 </ControlTemplate>
               </ToggleButton.Template>
             </ToggleButton>
-            <ContentPresenter x:Name="choice" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+            <ContentPresenter x:Name="choice" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                               Margin="10,0,23,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
             <Popup x:Name="PART_Popup" IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Placement="Bottom" AllowsTransparency="True"
                    PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}" Focusable="False">

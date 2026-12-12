@@ -4,12 +4,12 @@
 
 ## Check the installer
 
-Use [Tabula Imperi 2.2.0 for Windows x64](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.2.0) or newer. It includes .NET 10.0.16. Upgrade before importing ZIP files. Only the latest release receives fixes.
+Use [Tabula Imperi 2.3.0 for Windows x64](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.3.0) or newer. It includes .NET 10.0.16. Upgrade before importing ZIP files. Only the latest release receives fixes.
 
 The installer is **unsigned**. In the download folder, run this PowerShell command and compare the entire result with the SHA-256 in the release notes. If it differs, discard the download. A matching checksum checks file integrity. It cannot authenticate the publisher.
 
 ```powershell
-(Get-FileHash .\MC-TabulaImperi-2.2.0-Setup-win-x64.exe -Algorithm SHA256).Hash
+(Get-FileHash .\MC-TabulaImperi-2.3.0-Setup-win-x64.exe -Algorithm SHA256).Hash
 ```
 
 ## Downloads and launch confirmation

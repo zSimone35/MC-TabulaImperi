@@ -37,7 +37,7 @@ public partial class Workspace
         }, new Point(0, .60), new Point(1, .15));
         hero.Children.Add(new Image
         {
-            Source = new BitmapImage(ArtUri("logo.png")), Width = 214, Height = 214, Opacity = .52,
+            Source = Logo.Value, Width = 214, Height = 214, Opacity = .52,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 78, 0), IsHitTestVisible = false
         });
@@ -89,8 +89,11 @@ public partial class Workspace
             button.Margin = new Thickness(0, 0, 0, 7);
             library.Children.Add(button);
         }
+        var nextFolderCheck = DateTime.MinValue;
         refreshLive = () =>
         {
+            if (DateTime.UtcNow < nextFolderCheck) return;
+            nextFolderCheck = DateTime.UtcNow.AddSeconds(5);
             foreach (var (server, location) in statuses)
             {
                 var available = ServerFolderAvailable(server);
@@ -120,11 +123,7 @@ public partial class Workspace
         selected = server;
         page = Page.Overview;
         Notify(message);
-        Guard(() =>
-        {
-            var path = Storage.Within(server.Folder, Path.Combine(server.Folder, "server-icon.png"));
-            if (!File.Exists(path)) Storage.Write(path, ServerIconPng(new BitmapImage(ArtUri("logo.png"))));
-        });
+        Guard(() => UpdateDefaultIcon(server));
         Render();
     }
 
@@ -159,7 +158,7 @@ public partial class Workspace
         var port = Storage.Port(server);
         var metrics = new[] { Text("—", 26, "Ink", true), Text("—", 26, "Ink", true),
             Text("0", 26, "Ink", true), Text(port.ToString(), 26, "Ink", true) };
-        var names = new[] { T("Java CPU", "CPU Java"), T("Java RAM", "RAM Java"), T("Players online", "Giocatori online"), T("Local port", "Porta locale") };
+        var names = new[] { T("Java CPU", "CPU Java"), T("Process RAM", "RAM processo"), T("Players online", "Giocatori online"), T("Local port", "Porta locale") };
         var icons = new[] { "E950", "E964", "E716", "E774" };
         for (var index = 0; index < names.Length; index++)
         {
@@ -171,14 +170,22 @@ public partial class Workspace
         }
 
         var chart = new MetricChart();
-        var chartLabel = Text(T("Waiting for samples", "In attesa di campioni"), 12, "Muted");
-        var chartPanel = Panel(Stack(Heading(T("Performance", "Prestazioni"), T("CPU and memory · last 10 minutes", "CPU e memoria · ultimi 10 minuti")), chart, chartLabel));
+        metrics[0].Foreground = MetricChart.CpuColor;
+        metrics[1].Foreground = MetricChart.RamColor;
+        var limit = ServerProcess.RamLimit(server);
+        var heap = Text("", 12, "Ink", true);
+        var timeLabel = Text("", 12, "Muted");
+        var footer = GridOf([-1, 0]);
+        Put(footer, timeLabel);
+        Put(footer, heap, 0, 1);
+        var chartPanel = Panel(Stack(Heading(T("Performance", "Prestazioni"), action: chart.Legend()), chart, footer));
+        chart.ToolTip = T("CPU is Java’s share of total CPU capacity. RAM is the Java process working set, including memory outside the heap.",
+            "La CPU è la quota totale usata da Java. La RAM è la memoria fisica del processo Java, inclusa quella esterna all’heap.");
         var alerts = Wrap(T("No active warnings.", "Nessun avviso attivo."), 13);
         var alertPanel = Panel(Stack(Heading(T("Warnings", "Avvisi")), alerts));
         var access = Wrap("", 13, "Ink");
         access.Margin = new Thickness(0, 5, 0, 0);
         var nextRead = DateTime.MinValue;
-        ServerAccess configured = default;
         var local = Text(LocalAddress(server), 15, "Ink", true);
         local.VerticalAlignment = VerticalAlignment.Center;
         var addressNote = Wrap("");
@@ -196,32 +203,47 @@ public partial class Workspace
             Button(T("View players", "Vai ai giocatori"), () => Navigate(Page.Players), null, "E716"),
             Button(T("Open files", "Apri file"), () => Navigate(Page.Files), null, "E8B7"));
         body.Children.Add(Scroll(Stack(Heading(T("Overview", "Panoramica")), tiles, connection, bottom, quick)));
-        var maxRam = (long)ServerProcess.RamLimit(server) << 20;
+        var configPath = Path.Combine(server.Folder, "server.properties");
+        var lastWrite = DateTime.MinValue;
+        Phase? lastPhase = null;
+        var lastCount = -1;
         refreshLive = () =>
         {
             var live = Current;
-            var info = live?.ReadMetrics(false);
-            var latest = info?.Samples.LastOrDefault();
-            metrics[0].Text = latest == null ? "—" : $"{latest.Cpu:0.0}%";
-            metrics[1].Text = latest == null ? "—" : Storage.Size(latest.Memory);
-            metrics[2].Text = (live?.Players().Length ?? 0).ToString();
+            var phase = live?.State ?? Phase.Stopped;
+            var active = live?.Active == true;
+            var info = live?.ReadMetrics();
+            var points = info?.Samples ?? Array.Empty<Sample>();
+            var count = live?.PlayerCount ?? 0;
+            if (count != lastCount) metrics[2].Text = (lastCount = count).ToString();
+            var changed = chart.Update(points, active);
+            if (changed || phase != lastPhase)
+            {
+                var latest = active ? points.LastOrDefault() : null;
+                metrics[0].Text = latest == null ? "—" : latest.Cpu.ToString("0.0", AppCulture) + "%";
+                metrics[1].Text = latest == null ? "—" : Storage.Size(latest.Memory);
+                var mb = active ? live!.HeapLimitMb : limit;
+                heap.Text = T("Max Java heap · {0:0.##} GiB", "Heap Java max · {0:0.##} GiB", mb / 1024d);
+                timeLabel.Text = points.Length == 0 ? T("Waiting for samples", "In attesa di campioni") :
+                    active ? T("Local time · up to 10 min", "Ora locale · fino a 10 min") : T("Last session · local time", "Ultima sessione · ora locale");
+            }
+            var stamp = File.GetLastWriteTimeUtc(configPath);
+            if (phase == lastPhase && stamp == lastWrite && DateTime.UtcNow < nextRead) return;
+            lastPhase = phase;
+            lastWrite = stamp;
+            nextRead = DateTime.UtcNow.AddSeconds(3);
             var configuredPort = Storage.Port(server);
             metrics[3].Text = configuredPort.ToString();
             local.Text = LocalAddress(server, configuredPort);
             addressNote.Text = live is { Active: true } && live.PortAtStart != configuredPort
                 ? T("Port currently in use: {0}. The new port takes effect on the next start.", "Porta attualmente in uso: {0}. La nuova porta sarà usata al prossimo avvio.", live.PortAtStart) : "";
             addressNote.Visibility = addressNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            chart.Samples = info?.Samples ?? [];
-            chart.Ram = maxRam;
-            chart.InvalidateVisual();
-            chartLabel.Text = chart.Samples.Length == 0 ? T("Waiting for samples", "In attesa di campioni") : T("● CPU     ● RAM as a share of the Java limit", "● CPU     ● RAM rispetto al limite Java");
             var issues = new List<string>();
-            if (DateTime.UtcNow >= nextRead)
-            {
-                nextRead = DateTime.UtcNow.AddSeconds(3);
-                configured = ServerAccess.Read(server);
-                access.Text = "server.properties   ·   " + configured.Summary;
-            }
+            var configured = ServerAccess.Read(server);
+            access.Text = "server.properties   ·   " + configured.Summary;
+            if (limit != server.RamMb)
+                issues.Add(T("The saved heap limit is outside this PC’s range. Java will use up to {0} MiB.",
+                    "Il limite salvato è fuori dall’intervallo del PC. Java userà al massimo {0} MiB.", limit));
             if (configured.Online == false) issues.Add(T("Account verification is off. Protect direct connections against impersonation.",
                 "Verifica account disattivata. Proteggi gli accessi diretti dal furto di identità."));
             if (configured.Rcon == true) issues.Add(T("RCON allows remote commands. Restrict access to a trusted network.",
@@ -238,40 +260,6 @@ public partial class Workspace
             alerts.Foreground = Brush(issues.Count == 0 ? "Muted" : "Accent");
         };
         refreshLive();
-    }
-
-    private sealed class MetricChart : FrameworkElement
-    {
-        internal Sample[] Samples = [];
-        internal long Ram;
-        internal MetricChart() => Height = 162;
-
-        protected override void OnRender(DrawingContext dc)
-        {
-            var width = ActualWidth - 4;
-            var top = 7d;
-            var height = ActualHeight - 21;
-            if (width <= 0) return;
-            var lines = new Pen(Brush("Line"), 1);
-            for (int i = 0; i <= 4; i++)
-                dc.DrawLine(lines, new Point(0, top + i * height / 4), new Point(width, top + i * height / 4));
-            if (Samples.Length < 2) return;
-            var end = DateTime.Now;
-            foreach (var (pen, metric) in new (Pen, Func<Sample, double>)[]
-                { (new Pen(Brush("Accent"), 1.8), sample => sample.Cpu / 100), (new Pen(Brush("Green"), 1.8), sample => sample.Memory / (double)Ram) })
-            {
-                var graph = new StreamGeometry();
-                using (var figures = graph.Open())
-                {
-                    var points = Samples.Select(sample => new Point(
-                        width * (1 - Math.Clamp((end - sample.Time).TotalMinutes / 10, 0, 1)),
-                        top + height * (1 - Math.Clamp(metric(sample), 0, 1)))).ToArray();
-                    figures.BeginFigure(points[0], false, false);
-                    figures.PolyLineTo(points.Skip(1).ToArray(), true, false);
-                }
-                dc.DrawGeometry(null, pen, graph);
-            }
-        }
     }
 
     private static TextBox Field(string accessible, string value = "", double width = double.NaN)
@@ -356,11 +344,11 @@ public partial class Workspace
         var folder = Field(T("Folder", "Cartella"), server.Folder);
         var jar = Field(T("Launcher JAR", "JAR di avvio"), server.Jar);
         var range = ServerProcess.RamRange();
-        var ram = SliderFor(T("Server RAM", "RAM del server"), range.Minimum, range.Maximum, ServerProcess.RamLimit(server) / 1024);
-        var ramValue = Text($"{ram.Value:0} GB", 16, "Accent", true);
+        var ram = SliderFor(T("Server RAM", "RAM del server"), range.Minimum, range.Maximum, ServerProcess.RamLimit(server) / 1024d);
+        var ramValue = Text($"{ram.Value:0.##} GiB", 16, "Accent", true);
         ramValue.VerticalAlignment = VerticalAlignment.Center;
         ramValue.Margin = new Thickness(12, 0, 0, 0);
-        ram.ValueChanged += (_, _) => ramValue.Text = $"{ram.Value:0} GB";
+        ram.ValueChanged += (_, _) => ramValue.Text = $"{ram.Value:0.##} GiB";
         var java = Field("Java", server.Java ?? "");
         var detected = Wrap(server.Version() is { Length: > 0 } version ? $"Minecraft {version}" : T("Minecraft version will be detected on the first start.", "Versione Minecraft in attesa del primo avvio."));
         var software = SoftwareSelector(Storage.Software, server.Software);
@@ -395,7 +383,7 @@ public partial class Workspace
             (server.Name, server.Folder, server.Jar, server.Software, server.Java, server.JavaRequired,
                 server.RamMb, server.Unrestricted, server.GameVersion, server.LiveVersion, server.DetectedJava, server.DetectedVersionJar) =
                 (name.Text.Trim(), root, newJar, kind, java.Text.Trim().Length == 0 ? null : Path.GetFullPath(java.Text.Trim()),
-                    null, (int)ram.Value * 1024, false, server.Jar == newJar ? server.GameVersion : "", server.Jar == newJar ? server.LiveVersion : "",
+                    null, (int)Math.Round(ram.Value * 1024), false, server.Jar == newJar ? server.GameVersion : "", server.Jar == newJar ? server.LiveVersion : "",
                     server.Jar == newJar ? server.DetectedJava : 0, server.Jar == newJar ? server.DetectedVersionJar : "");
             if (!string.Equals(previous.Jar, newJar, StringComparison.OrdinalIgnoreCase))
             {
@@ -418,7 +406,7 @@ public partial class Workspace
             Notify(T("Configuration saved.", "Configurazione salvata."));
             ShowSaved(save, () => { if (save.IsLoaded && selected == server && page == Page.ServerSettings) Render(); });
         });
-        var ramRow = GridOf([-1, 58]);
+        var ramRow = GridOf([-1, 88]);
         Put(ramRow, ram);
         Put(ramRow, ramValue, 0, 1);
         var tabs = Row(Button(T("Startup and panel", "Avvio e pannello"), () => { }, "Primary"),
@@ -427,7 +415,10 @@ public partial class Workspace
         var softwareHelp = Wrap(T("This choice updates the panel label and catalog filters. To change the server software, select its launcher JAR above.", "Questa scelta aggiorna l’etichetta del pannello e i filtri del catalogo. Per cambiare il software di avvio, seleziona il suo JAR qui sopra."), 12);
         var form = Stack(tabs, Heading(T("Configuration", "Configurazione")), ServerIconPicker(server),
             Labeled(T("Name", "Nome"), name), directories, jars, Labeled(T("Server software", "Tipo di software"), Stack(software, softwareHelp)),
-            Labeled(T("Server RAM", "RAM del server"), ramRow), javaInput, detected, Row(save));
+            Labeled(T("Maximum Java heap (-Xmx)", "Heap Java massimo (-Xmx)"), Stack(ramRow,
+                Wrap(T("Java starts with a 1 GiB heap and grows as needed. Process RAM includes other memory. Save and restart to apply changes.",
+                    "Java parte con 1 GiB di heap e cresce secondo necessità. La RAM del processo include anche altra memoria. Salva e riavvia per applicare le modifiche."), 12))),
+            javaInput, detected, Row(save));
         var surface = Panel(form, 18);
         surface.HorizontalAlignment = HorizontalAlignment.Left;
         surface.Width = 680;

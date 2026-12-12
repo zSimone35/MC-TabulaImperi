@@ -14,7 +14,7 @@ public partial class Workspace
         var dialog = new Window
         {
             Title = "Tabula Imperi · Lingua / Language",
-            Icon = new BitmapImage(ArtUri("logo.png")),
+            Icon = Logo.Value,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             ResizeMode = ResizeMode.NoResize,
             SizeToContent = SizeToContent.Height,

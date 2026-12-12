@@ -34,7 +34,7 @@ internal sealed class Server
     public string Software { get; set; } = "Vanilla";
     public string? Java { get; set; }
     public int? JavaRequired { get; set; }
-    public int RamMb { get; set; } = 2048;
+    public int RamMb { get; set; } = ServerProcess.RamRange().Default * 1024;
     public bool Unrestricted { get; set; }
     public string PublicAddress { get; set; } = "";
     public string GameVersion { get; set; } = "";
@@ -487,9 +487,9 @@ internal static class Storage
 
     internal static string Size(long bytes) => bytes switch
     {
-        >= 1L << 30 => $"{bytes / (double)(1L << 30):0.0} GiB",
-        >= 1L << 20 => $"{bytes / (double)(1L << 20):0.0} MiB",
-        >= 1L << 10 => $"{bytes / 1024d:0.0} KiB",
+        >= 1L << 30 => (bytes / (double)(1L << 30)).ToString("0.0", AppCulture) + " GiB",
+        >= 1L << 20 => (bytes / (double)(1L << 20)).ToString("0.0", AppCulture) + " MiB",
+        >= 1L << 10 => (bytes / 1024d).ToString("0.0", AppCulture) + " KiB",
         _ => bytes.ToString(CultureInfo.CurrentCulture) + " B"
     };
 }

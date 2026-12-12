@@ -1,10 +1,12 @@
-# Tabula Imperi 2 · Minecraft Java Server Manager for Windows
+# <img src="docs/assets/logo.png" width="38" alt=""> Tabula Imperi 2 · Minecraft Java Server Manager for Windows
 
 Tabula Imperi 2 is a Windows desktop client for running Minecraft Java Edition servers. Create a Vanilla, Fabric or Paper server, import an existing server from ZIP, or use a custom JAR. Manage the live console, Java memory and server files from the same panel.
 
 [Project website](https://zsimone35.github.io/MC-TabulaImperi/) · [GitHub Releases](https://github.com/zSimone35/MC-TabulaImperi/releases)
 
 ![Aster demo server online in Tabula Imperi 2, showing player count, Java CPU and RAM, and the Stop server control](docs/assets/overview.webp)
+
+**Read the live chart** · The solid amber line shows Java CPU usage on the left axis. The dashed blue line shows process RAM in GiB on the right. The maximum Java heap is listed separately. Java uses memory as needed.
 
 ## Inside the client
 
@@ -20,13 +22,13 @@ Tabula Imperi 2 is a Windows desktop client for running Minecraft Java Edition s
 
 ## Download and requirements
 
-**[Download the Windows x64 installer](https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.2.0/MC-TabulaImperi-2.2.0-Setup-win-x64.exe)** · [Release notes and checksum](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.2.0)
+**[Download the Windows x64 installer](https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.3.0/MC-TabulaImperi-2.3.0-Setup-win-x64.exe)** · [Release notes and checksum](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.3.0)
 
-Tabula Imperi 2.2.0 runs on 64-bit Windows 10 and 11. The installer includes the .NET 10 runtime. Use a Java version compatible with your Minecraft server. The client supports English and Italian.
+Tabula Imperi 2.3.0 runs on 64-bit Windows 10 and 11. The installer includes the .NET 10 runtime. Use a Java version compatible with your Minecraft server. The client supports English and Italian.
 
 ## Security
 
-Use **2.2.0** for launch confirmations and privacy controls. The installer is unsigned. Compare its SHA-256 with the [release notes](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.2.0) before running it.
+Use **2.3.0** for launch confirmations and privacy controls. The installer is unsigned. Compare its SHA-256 with the [release notes](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.3.0) before running it.
 
 Review launch files before granting them your Windows permissions. Manage Mojang skins, Modrinth matching and local logs under **App settings → Privacy and diagnostics**.
 

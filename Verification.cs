@@ -55,6 +55,7 @@ public partial class Workspace
                 import java.nio.file.*;
                 public class Smoke {
                     public static void main(String[] args) throws Exception {
+                        System.out.println("HeapMaxMiB=" + (Runtime.getRuntime().maxMemory() >> 20));
                         var eula = Path.of("eula.txt");
                         if (!Files.exists(eula)) Files.writeString(eula, "eula=false\n");
                         if (!Files.readString(eula).contains("eula=true")) {
@@ -97,17 +98,23 @@ public partial class Workspace
             Require(ServerProcess.RamRange(2) == (2, 2, 3) && ServerProcess.RamRange(4) == (2, 2, 3)
                 && ServerProcess.RamRange(8) == (2, 2, 6) && ServerProcess.RamRange(16) == (2, 4, 14)
                 && ServerProcess.RamRange(32) == (2, 4, 30) && ServerProcess.RamLimit(server) == 2048, "fasce automatiche della RAM");
+            server.RamMb = 4096;
             live = await ServerProcess.Start(server, LaunchReview.Inspect(server));
             await WaitFor(() => live.State == Phase.Online && live.Players().Contains("Stella"), "avvio Java e roster");
             await live.Send("list");
+            var heap = int.Parse(live.Logs().Single(line => line.Text.StartsWith("HeapMaxMiB=")).Text.Split('=')[1]);
+            Require(live.HeapLimitMb == Math.Min(4096, ServerProcess.RamRange().Maximum * 1024)
+                && Math.Abs(heap - live.HeapLimitMb) <= live.HeapLimitMb * .05, "limite heap effettivo della JVM");
+            results.Add($"OK · Richiesti 4096 MiB, -Xmx{live.HeapLimitMb}m, massimo misurato da Java {heap} MiB.");
             await live.Send("say verifica");
             await live.Send("experience query Stella levels");
             await WaitFor(() => live.Logs().Any(line => line.Text.Contains("Ricevuto say verifica")), "invio comando");
             await WaitFor(() => live.Experience("Stella") == 7 && live.Logs().Any(line => line.Level == LogLevel.Error), "XP e livelli console");
             Require(live.GameVersion == "1.21.1" && live.Logs().Any(line => line.Level == LogLevel.Warning), "versione runtime e avviso console");
-            live.ReadMetrics(true);
+            live.PollMetrics();
             await Task.Delay(150);
-            Require(live.ReadMetrics(true).Samples.Length != 0, "campionamento di CPU e memoria");
+            live.PollMetrics();
+            Require(live.ReadMetrics().Samples.Length != 0 && ReferenceEquals(live.ReadMetrics().Samples, live.ReadMetrics().Samples), "campionamento di CPU e memoria");
             await live.Stop();
             await WaitFor(() => live.State == Phase.Stopped && live.Players().Length == 0, "arresto ordinato");
             live.Dispose();
@@ -217,6 +224,12 @@ public partial class Workspace
             Require(ram.Minimum == 2 && !Descendants<TextBox>(window.PageHost).Any(field =>
                 AutomationProperties.GetName(field) is "Versione Java minima" or "Versione Minecraft"), "slider e rilevamento automatico");
             Capture(window.Canvas, Path.Combine(output, "07-configurazione.png"));
+            if (ram.Maximum >= 4)
+            {
+                ram.Value = 4;
+                Click(window.PageHost, "Salva configurazione");
+                Require(server.RamMb == 4096 && ServerProcess.RamLimit(server) == 4096, "slider RAM 4 GiB e limite al riavvio");
+            }
             Click(window.PageHost, "Proprietà Minecraft");
             window.PageHost.UpdateLayout();
             var portField = Descendants<TextBox>(window.PageHost).Single(field => AutomationProperties.GetName(field) == "Porta locale");
@@ -318,6 +331,11 @@ public partial class Workspace
             window.WriteServerIcon(server, ServerIconPng(new BitmapImage(ArtUri("logo.png"))));
             var icon = BitmapFrame.Create(new Uri(Path.Combine(folder, "server-icon.png")), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             Require(icon.PixelWidth == 64 && icon.PixelHeight == 64, "conversione icona server");
+            var customIcon = PresetIcon(1);
+            window.WriteServerIcon(server, customIcon);
+            UpdateDefaultIcon(server);
+            Require(File.ReadAllBytes(Path.Combine(folder, "server-icon.png")).SequenceEqual(customIcon), "conservazione icona personalizzata");
+            window.WriteServerIcon(server, DefaultIcon.Value);
             Click(window.Sidebar, "Impostazioni app");
             window.PageHost.UpdateLayout();
             Require(Descendants<TextBlock>(window.PageHost).Any(label => label.Text == "Privacy e diagnostica"), "informativa sulla diagnostica locale");

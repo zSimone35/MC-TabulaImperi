@@ -22,7 +22,7 @@ public partial class Workspace
         var paragraph = new Paragraph { Margin = new Thickness(0) };
         var output = new RichTextBox(new FlowDocument(paragraph) { PagePadding = new Thickness(10) })
         {
-            IsReadOnly = true, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = Math.Clamp(settings.ConsoleFont, 11, 20),
+            IsReadOnly = true, IsUndoEnabled = false, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = Math.Clamp(settings.ConsoleFont, 11, 20),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             BorderThickness = new Thickness(0), Background = Brush("Input"), Foreground = Brush("Ink")
         };
@@ -67,25 +67,30 @@ public partial class Workspace
             if (chunk.Length > 0)
             {
                 sequence = chunk[^1].Number;
-                var matching = chunk.Where(line => (warnings.IsChecked != true || line.Warning)
-                    && line.Text.Contains(query.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+                var filter = query.Text.Trim();
+                var warningsOnly = warnings.IsChecked == true;
+                LogLine[] Filter(LogLine[] lines) => !warningsOnly && filter.Length == 0 ? lines :
+                    lines.Where(line => (!warningsOnly || line.Warning) && line.Text.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+                var matching = Filter(chunk);
                 if (matching.Length > 0)
                 {
                     if (count + matching.Length > 2500 || visibleCharacters + matching.Sum(line => line.Text.Length) > 1_000_000)
                     {
                         paragraph.Inlines.Clear();
-                        matching = live!.Logs().Where(line => (warnings.IsChecked != true || line.Warning)
-                            && line.Text.Contains(query.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+                        matching = Filter(live!.Logs());
                         count = 0;
                         visibleCharacters = 0;
                     }
-                    foreach (var line in matching)
+                    using (output.DeclareChangeBlock())
                     {
-                        paragraph.Inlines.Add(new Run(line.Text) { Foreground = Brush(line.Level switch
+                        foreach (var line in matching)
                         {
-                            LogLevel.Warning => "WarningInk", LogLevel.Error => "DangerInk", _ => "Ink"
-                        }) });
-                        paragraph.Inlines.Add(new LineBreak());
+                            paragraph.Inlines.Add(new Run(line.Text) { Foreground = Brush(line.Level switch
+                            {
+                                LogLevel.Warning => "WarningInk", LogLevel.Error => "DangerInk", _ => "Ink"
+                            }) });
+                            paragraph.Inlines.Add(new LineBreak());
+                        }
                     }
                     count += matching.Length;
                     visibleCharacters += matching.Sum(line => line.Text.Length);

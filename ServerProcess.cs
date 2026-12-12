@@ -35,6 +35,10 @@ internal sealed class ServerProcess : IDisposable
     private TimeSpan previousCpu;
     private long previousTick;
     private bool notified;
+    private DateTime? highSince;
+    private Sample[]? snapshot;
+    internal int HeapLimitMb { get; }
+    internal int PlayerCount { get { lock (gate) return players.Count; } }
     private readonly SemaphoreSlim commands = new(1, 1);
     private readonly Process process;
     private bool disposed;
@@ -122,7 +126,9 @@ internal sealed class ServerProcess : IDisposable
             StandardInputEncoding = new UTF8Encoding(false),
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
-        var memory = RamLimit(server);
+        var memory = HeapLimitMb = RamLimit(server);
+        Record(T("Java heap · initial {0} MiB · maximum {1} MiB. Process RAM includes native memory.",
+            "Heap Java · iniziale {0} MiB · massimo {1} MiB. La RAM del processo include la memoria nativa.", Math.Min(1024, memory), memory));
         foreach (var arg in new[] { $"-Xms{Math.Min(1024, memory)}M", $"-Xmx{memory}M", "-jar", server.Jar, "nogui" })
             psi.ArgumentList.Add(arg);
         process = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -190,13 +196,13 @@ internal sealed class ServerProcess : IDisposable
             if (phase == Phase.Starting && Regex.Match(line, @"(?:Starting minecraft server version|Loading Minecraft)\s+([A-Za-z0-9._-]+)",
                 RegexOptions.IgnoreCase) is { Success: true } version) gameVersion = version.Groups[1].Value;
             if (phase == Phase.Starting && line.Contains("Done (") && line.Contains("For help")) phase = Phase.Online;
-            var left = Regex.Match(line, @"(?:^|\s)([A-Za-z0-9_]{1,16}) (joined|left) the game\s*$");
+            var left = line.Contains(" the game", StringComparison.Ordinal) ? Regex.Match(line, @"(?:^|\s)([A-Za-z0-9_]{1,16}) (joined|left) the game\s*$") : Match.Empty;
             if (left.Success)
             {
                 if (left.Groups[2].Value == "joined") players.Add(left.Groups[1].Value);
                 else { players.Remove(left.Groups[1].Value); levels.Remove(left.Groups[1].Value); }
             }
-            var list = Regex.Match(line, @"There are (\d+) .*?players online:\s*(.*)$");
+            var list = line.Contains("players online:", StringComparison.Ordinal) ? Regex.Match(line, @"There are (\d+) .*?players online:\s*(.*)$") : Match.Empty;
             if (list.Success && int.TryParse(list.Groups[1].Value, out var count))
             {
                 var names = list.Groups[2].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -206,7 +212,7 @@ internal sealed class ServerProcess : IDisposable
                     players.UnionWith(names);
                 }
             }
-            var xp = Regex.Match(line, @"(?:^|\]: )([A-Za-z0-9_]{1,16}) has (\d+) experience levels?\.?$");
+            var xp = line.Contains(" experience level", StringComparison.Ordinal) ? Regex.Match(line, @"(?:^|\]: )([A-Za-z0-9_]{1,16}) has (\d+) experience levels?\.?$") : Match.Empty;
             if (xp.Success && players.Contains(xp.Groups[1].Value) && int.TryParse(xp.Groups[2].Value, out var experience))
                 levels[xp.Groups[1].Value] = experience;
             log.Enqueue(new(++sequence, line, level));
@@ -215,14 +221,29 @@ internal sealed class ServerProcess : IDisposable
         }
     }
 
-    internal LogLine[] Logs(long after = 0) { lock (gate) return log.Where(line => line.Number > after).ToArray(); }
+    internal LogLine[] Logs(long after = 0)
+    {
+        lock (gate)
+        {
+            if (after >= sequence || log.Count == 0) return [];
+            if (after < log.Peek().Number) return log.ToArray();
+            return log.Where(line => line.Number > after).ToArray();
+        }
+    }
     internal string[] Players() { lock (gate) return players.Order().ToArray(); }
-    internal (Sample[] Samples, int Delays, bool CpuHigh, bool Notify) ReadMetrics(bool sample)
+    private bool CpuHigh(DateTime now) => Active && highSince is { } start && now - start >= TimeSpan.FromSeconds(28);
+
+    internal (Sample[] Samples, int Delays, bool CpuHigh) ReadMetrics()
+    {
+        lock (gate) return (snapshot ??= samples.ToArray(), delays.Count, CpuHigh(DateTime.Now));
+    }
+
+    internal bool PollMetrics()
     {
         lock (gate)
         {
             var now = DateTime.Now;
-            if (sample && Active)
+            if (Active)
             {
                 try
                 {
@@ -232,7 +253,10 @@ internal sealed class ServerProcess : IDisposable
                     if (previousTick != 0)
                     {
                         var percent = (cpu - previousCpu).TotalSeconds / Stopwatch.GetElapsedTime(previousTick, tick).TotalSeconds;
-                        samples.Enqueue(new(now, Math.Clamp(100 * percent / Environment.ProcessorCount, 0, 100), process.WorkingSet64));
+                        var point = new Sample(now, Math.Clamp(100 * percent / Environment.ProcessorCount, 0, 100), process.WorkingSet64);
+                        samples.Enqueue(point);
+                        snapshot = null;
+                        highSince = point.Cpu >= 85 ? highSince ?? now : null;
                     }
                     previousTick = tick;
                     previousCpu = cpu;
@@ -241,15 +265,16 @@ internal sealed class ServerProcess : IDisposable
                 catch (System.ComponentModel.Win32Exception) { }
             }
             var cutoff = now.AddMinutes(-10);
-            while (samples.TryPeek(out var old) && old.Time < cutoff) samples.Dequeue();
+            while (samples.TryPeek(out var old) && (old.Time < cutoff || samples.Count > 301))
+            {
+                samples.Dequeue();
+                snapshot = null;
+            }
             while (delays.TryPeek(out var delay) && delay < cutoff) delays.Dequeue();
-            var recent = samples.Where(value => value.Time >= now.AddSeconds(-35)).ToArray();
-            var cpuHigh = Active && recent.Length > 1 && recent[^1].Time - recent[0].Time >= TimeSpan.FromSeconds(28)
-                && recent.All(value => value.Cpu >= 85);
-            var alert = cpuHigh || delays.Count >= 3;
+            var alert = CpuHigh(now) || delays.Count >= 3;
             var notify = alert && !notified;
             notified = alert;
-            return (samples.ToArray(), delays.Count, cpuHigh, notify);
+            return notify;
         }
     }
 
@@ -299,8 +324,9 @@ internal sealed class ServerProcess : IDisposable
 
     internal static (int Minimum, int Default, int Maximum) RamRange(int gib) =>
         (2, gib >= 16 ? 4 : 2, gib <= 4 ? 3 : gib - 2);
-    internal static (int Minimum, int Default, int Maximum) RamRange() =>
-        RamRange((int)Math.Ceiling(new Microsoft.VisualBasic.Devices.ComputerInfo().TotalPhysicalMemory / 1073741824d));
+    private static readonly Lazy<int> PhysicalGiB = new(() =>
+        (int)Math.Ceiling(new Microsoft.VisualBasic.Devices.ComputerInfo().TotalPhysicalMemory / 1073741824d));
+    internal static (int Minimum, int Default, int Maximum) RamRange() => RamRange(PhysicalGiB.Value);
     internal static int RamLimit(Server server)
     {
         var range = RamRange();

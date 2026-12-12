@@ -202,7 +202,9 @@ public partial class Workspace
             message.Text = loading ? T("Loading…", "Caricamento…")
                 : errorText.Length != 0 ? errorText : filter.Length > 0 ? T("No matching files.", "Nessun file corrispondente.") : T("Empty folder.", "Cartella vuota.");
             message.Visibility = visible.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            footer.Text = errorText.Length > 0 ? path : T("{0} items  ·  {1}", "{0} elementi  ·  {1}", visible.Length, path);
+            var folderName = Path.GetRelativePath(root, path);
+            var displayPath = folderName == "." ? server.Name : Path.Combine(server.Name, folderName);
+            footer.Text = errorText.Length > 0 ? displayPath : T("{0} items  ·  {1}", "{0} elementi  ·  {1}", visible.Length, displayPath);
             footer.ToolTip = path;
             var headerButtons = new[] { nameOrder, sizeOrder, dateOrder };
             var headerNames = new[] { T("Name", "Nome"), T("Size", "Dim."), T("Modified", "Modifica") };
