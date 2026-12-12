@@ -22,7 +22,9 @@ Tabula Imperi 2 is a Windows desktop client for running Minecraft Java Edition s
 
 ## Download and requirements
 
-**[Download the Windows x64 installer](https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.3.0/MC-TabulaImperi-2.3.0-Setup-win-x64.exe)** · [Release notes and checksum](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.3.0)
+**[Download Tabula Imperi 2.3.0 for Windows x64](https://github.com/zSimone35/MC-TabulaImperi/releases/download/v2.3.0/MC-TabulaImperi-2.3.0-Setup-win-x64.exe)** · [Changelog and SHA-256](https://github.com/zSimone35/MC-TabulaImperi/releases/tag/v2.3.0)
+
+**New in 2.3.0** · The client uses less CPU and memory in local tests. Overview shows CPU and RAM on separate scales and displays the Java heap limit alongside process memory. The client, installer, and default server icons use the new grass block and crown.
 
 Tabula Imperi 2.3.0 runs on 64-bit Windows 10 and 11. The installer includes the .NET 10 runtime. Use a Java version compatible with your Minecraft server. The client supports English and Italian.
 
